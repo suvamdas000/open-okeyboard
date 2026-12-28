@@ -78,8 +78,11 @@ object JsonLayoutParser {
             val raw = onScreen.get(layer.jsonKey)
             when (raw) {
                 is JSONArray -> layers[layer] = parseRowArray(raw)
-                is String -> layers[raw]?.let { layers[layer] = it }
-                    ?: layers[LayerId.MAIN]?.let { layers[layer] = it }
+                is String -> {
+                    val target = LayerId.entries.find { it.jsonKey == raw }
+                    val resolved = target?.let { layers[it] } ?: layers[LayerId.MAIN]
+                    if (resolved != null) layers[layer] = resolved
+                }
             }
         }
 

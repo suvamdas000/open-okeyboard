@@ -124,7 +124,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
             val isPressed = pressedHitbox?.key === key
             val isSpecial = key is KeySpec.Special
-            val isSpace = isSpecial && key.token == "SPACE"
+            val isSpace = key is KeySpec.Special && key.token == "SPACE"
 
             keyPaint.color = when {
                 isPressed -> palette.highlight
