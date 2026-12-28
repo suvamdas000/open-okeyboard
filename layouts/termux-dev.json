@@ -1,0 +1,15 @@
+{
+  "title": "Termux / SSH Developer",
+  "lang": "en",
+  "onScreen": {
+    "prediction": { "swipe": false, "type": false },
+    "main": [
+      "[ESC][TAB][CTRL][ALT][LEFT][DOWN][UP][RIGHT]",
+      "1234567890",
+      "qwertyuiop",
+      "asdfghjkl",
+      "[SHIFT]zxcvbnm[DEL]",
+      "[SYM]-[SPACE][][]/|=[ENTER]"
+    ]
+  }
+}

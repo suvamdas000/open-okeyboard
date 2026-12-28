@@ -137,7 +137,7 @@ Internally mapped to Unicode Private Use Area (PUA) base offsets (`UR.c*`):
 | `[XK:...]` | `58880` / `0xE600` | Extended key |
 | `[EDIT:...]` | `59136` / `0xE700` | Edit/arrow layer key |
 | `[EMJ:...]` | `59648` / `0xE900` | Emoji group/key (`[EMJ:00]`–`[EMJ:59]`) |
-| `[4D:...]` | `64000` / `0xFA00` | 4-direction swipe key (center + L/U/R/D, e.g. `[4D:2abcæ]`) |
+| `[4D:...]` | `64000` / `0xFA00` | 4D/8D directional swipe key (up to 9 positions: tap, L, U, R, D, UL, UR, DL, DR; may embed tokens like `[COPY]`, `[UP]`, `[LB]`) |
 
 *(Note: For a clean-room implementation, represent parsed keys as a typed Kotlin sealed class `KeySpec` rather than overloading PUA `Char` values, while keeping an import/export converter for legacy JSON tokens.)*
 

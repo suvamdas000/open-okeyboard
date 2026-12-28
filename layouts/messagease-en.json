@@ -1,0 +1,13 @@
+{
+  "title": "MessagEase-Style 4D (English)",
+  "lang": "en",
+  "onScreen": {
+    "prediction": { "swipe": false, "type": true },
+    "main": [
+      "[4D:a-+(/)][4D:n!#?@][4D:i=%&*]",
+      "[4D:h\"'_,][4D:o:;. ][4D:r~`\\|]",
+      "[SHIFT][4D:t^$€₹][4D:e<>{}][4D:s[LB][RB]][DEL]",
+      "[SYM][ALTGR:,][SPACE][][][4D:.?!,;:][ENTER]"
+    ]
+  }
+}

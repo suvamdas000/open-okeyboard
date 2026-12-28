@@ -31,10 +31,12 @@ sealed interface KeySpec {
 
     data class Literal(
         val text: String,
+        val altHint: String? = null,
+        val altDown: String? = null,
         override val weight: Float = 1f,
     ) : KeySpec {
         override val primaryLabel: String get() = text
-        override val secondaryLabel: String? get() = null
+        override val secondaryLabel: String? get() = altHint
     }
 
     data class Special(
@@ -51,28 +53,52 @@ sealed interface KeySpec {
         val payload: String,
         override val weight: Float = 1f,
     ) : KeySpec {
-        override val primaryLabel: String get() = payload.ifEmpty { prefix }
-        override val secondaryLabel: String? get() = null
+        override val primaryLabel: String get() = when (prefix) {
+            "ALTGR", "SYM", "123", "FN", "EDIT" -> payload.ifEmpty { prefix }
+            "LANG" -> payload.uppercase().ifEmpty { "🌐" }
+            "LAYOUT" -> payload.take(4).ifEmpty { "⌨" }
+            "EMJ" -> payload.ifEmpty { "☺" }
+            "MC" -> payload.substringAfterLast(':').ifEmpty { payload.take(4) }
+            "TR" -> "Tr"
+            else -> payload.ifEmpty { prefix }
+        }
+        override val secondaryLabel: String? get() = when (prefix) {
+            "ALTGR" -> if (payload.isNotEmpty()) "Alt" else null
+            "SYM" -> if (payload.isNotEmpty()) "Sym" else null
+            "123" -> if (payload.isNotEmpty()) "123" else null
+            else -> null
+        }
     }
 
+    /**
+     * Supports up to 9 positions matching Multiling O's [4D:abcdefghi]:
+     * 0=tap(center), 1=left, 2=up, 3=right, 4=down, 5=up-left, 6=up-right, 7=down-left, 8=down-right
+     */
     data class FourWay(
         val center: String,
         val left: String = "",
         val up: String = "",
         val right: String = "",
         val down: String = "",
+        val upLeft: String = "",
+        val upRight: String = "",
+        val downLeft: String = "",
+        val downRight: String = "",
         override val weight: Float = 1f,
     ) : KeySpec {
         override val primaryLabel: String get() = center
         override val secondaryLabel: String?
-            get() = listOf(left, up, right, down).firstOrNull { it.isNotEmpty() }
+            get() = listOf(up, left, right, down).firstOrNull { it.isNotEmpty() }
     }
 }
 
 data class KeyboardRow(val keys: List<KeySpec>)
 
 data class KeyboardLayout(
+    val id: String = "custom",
     val title: String,
+    val languageCode: String = "en",
+    val isRtl: Boolean = false,
     val topBar: List<KeySpec> = emptyList(),
     val prediction: PredictionConfig = PredictionConfig(),
     val layers: Map<LayerId, List<KeyboardRow>>,
