@@ -319,9 +319,9 @@ class KeyboardCanvasView @JvmOverloads constructor(
             else -> p.key1
         }
         val fgColor = when {
-            isPressed || isActiveMod || isEnter -> p.popupText
-            isSpace -> p.spaceBarText
-            isFunc -> p.text2
+            isPressed || isActiveMod || isEnter -> p.resolvedPopupText()
+            isSpace -> p.resolvedSpaceBarText()
+            isFunc -> p.resolvedText2()
             else -> p.text1
         }
 

@@ -41,6 +41,14 @@ data class ThemePalette(
         subText1, subText2, spaceBar, spaceBarText, suggestionHighlight,
     )
 
+    // In Multiling O themes, alpha==0 on a secondary text/highlight slot means "inherit primary"
+    fun resolvedText2(): Int = if ((text2 ushr 24) > 0) text2 else text1
+    fun resolvedPopupText(): Int = if ((popupText ushr 24) > 0) popupText else text1
+    fun resolvedSpaceBarText(): Int = if ((spaceBarText ushr 24) > 0) spaceBarText else resolvedText2()
+    fun resolvedSuggestionBarText(): Int = if ((suggestionBarText ushr 24) > 0) suggestionBarText else text1
+    fun resolvedSuggestionHighlight(): Int = if ((suggestionHighlight ushr 24) > 0) suggestionHighlight else highlight
+    fun resolvedSubText1(): Int = if ((subText1 ushr 24) > 0) subText1 else resolvedText2()
+
     companion object {
         val SLOT_NAMES = listOf(
             "Background",

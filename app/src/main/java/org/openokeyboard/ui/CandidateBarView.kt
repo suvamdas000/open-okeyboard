@@ -60,7 +60,7 @@ class CandidateBarView(context: Context) : LinearLayout(context) {
     fun applySettings(newSettings: KeyboardSettings) {
         settings = newSettings
         setBackgroundColor(newSettings.palette.suggestionBar)
-        toolBtn.setTextColor(newSettings.palette.suggestionBarText)
+        toolBtn.setTextColor(newSettings.palette.resolvedSuggestionBarText())
         minimumHeight = (newSettings.suggestionBarHeightDp * density).toInt()
         layoutParams = layoutParams?.apply {
             height = (newSettings.suggestionBarHeightDp * density).toInt()
@@ -86,7 +86,7 @@ class CandidateBarView(context: Context) : LinearLayout(context) {
             val tv = TextView(context).apply {
                 text = label
                 gravity = Gravity.CENTER
-                setTextColor(settings.palette.suggestionBarText)
+                setTextColor(settings.palette.resolvedSuggestionBarText())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
                 setOnClickListener { listener?.onToolbarAction(token) }
@@ -108,7 +108,7 @@ class CandidateBarView(context: Context) : LinearLayout(context) {
                 text = calc.display
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(settings.palette.popupText)
+                setTextColor(settings.palette.resolvedPopupText())
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                 setPadding((12 * density).toInt(), (4 * density).toInt(), (12 * density).toInt(), (4 * density).toInt())
                 background = GradientDrawable().apply {
@@ -137,7 +137,7 @@ class CandidateBarView(context: Context) : LinearLayout(context) {
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 val isHl = sug.isCorrection
                 typeface = if (isHl) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                setTextColor(if (isHl) settings.palette.suggestionHighlight else settings.palette.suggestionBarText)
+                setTextColor(if (isHl) settings.palette.resolvedSuggestionHighlight() else settings.palette.resolvedSuggestionBarText())
                 setPadding((12 * density).toInt(), 0, (12 * density).toInt(), 0)
                 setOnClickListener { listener?.onSuggestionClick(sug.word) }
                 setOnLongClickListener {
@@ -154,7 +154,7 @@ class CandidateBarView(context: Context) : LinearLayout(context) {
                 text = chipText
                 gravity = Gravity.CENTER
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                setTextColor(settings.palette.subText1)
+                setTextColor(settings.palette.resolvedSubText1())
                 setPadding((11 * density).toInt(), 0, (11 * density).toInt(), 0)
                 setOnClickListener { listener?.onSuggestionClick(chipText) }
             }

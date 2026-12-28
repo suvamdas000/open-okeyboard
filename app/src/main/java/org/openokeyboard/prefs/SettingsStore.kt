@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
 import org.openokeyboard.theme.KeyboardStyle
+import org.openokeyboard.theme.MultilingSettingsMapper
 import org.openokeyboard.theme.ThemePalette
 import org.openokeyboard.theme.ThemeSettingsCodec
 
@@ -19,14 +20,50 @@ class SettingsStore(context: Context) {
     val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    private fun safeInt(key: String, default: Int): Int {
+        val v = prefs.all[key] ?: return default
+        return when (v) {
+            is Int -> v
+            is Number -> v.toInt()
+            is String -> v.toIntOrNull() ?: v.toFloatOrNull()?.toInt() ?: default
+            is Boolean -> if (v) 1 else 0
+            else -> default
+        }
+    }
+
+    private fun safeFloat(key: String, default: Float): Float {
+        val v = prefs.all[key] ?: return default
+        return when (v) {
+            is Float -> v
+            is Number -> v.toFloat()
+            is String -> v.toFloatOrNull() ?: default
+            else -> default
+        }
+    }
+
+    private fun safeBool(key: String, default: Boolean): Boolean {
+        val v = prefs.all[key] ?: return default
+        return when (v) {
+            is Boolean -> v
+            is String -> v.startsWith("t", ignoreCase = true) || v == "1"
+            is Number -> v.toInt() != 0
+            else -> default
+        }
+    }
+
+    private fun safeString(key: String, default: String?): String? {
+        val v = prefs.all[key] ?: return default
+        return v.toString()
+    }
+
     fun load(): KeyboardSettings {
         val slots = ThemePalette.O_DARK_TEAL.toSlots()
         for (i in 0 until 19) {
             if (prefs.contains("V.co$i")) {
-                slots[i] = prefs.getInt("V.co$i", slots[i])
+                slots[i] = safeInt("V.co$i", slots[i])
             }
         }
-        val enabledRaw = prefs.getString("L.enabled", null)
+        val enabledRaw = safeString("L.enabled", null)
         val enabledIds = enabledRaw
             ?.split(',')
             ?.map { it.trim() }
@@ -34,72 +71,93 @@ class SettingsStore(context: Context) {
             ?.ifEmpty { null }
             ?: listOf("en_qwerty", "hi_devanagari", "en_dev_fn", "en_4d_compact")
 
+        // Self-heal font sizes if an older version stored raw Multiling O percentages (e.g. K.fs=85 Int)
+        val rawFs = safeFloat("K.fs", 19f)
+        val mainFontSp = (if (rawFs > 40f) 19f * (rawFs / 100f) else rawFs).coerceIn(11f, 32f)
+        val rawFs2 = safeFloat("K.fs2", 10f)
+        val subFontSp = (if (rawFs2 > 25f) 10f * (rawFs2 / 100f) else rawFs2).coerceIn(7f, 16f)
+
+        // Self-heal row height vs vertical gap (legacy Multiling O stores vertical gap in K.gh)
+        val rowHeightDp = if (prefs.contains(MultilingSettingsMapper.KEY_ROW_HEIGHT_DP)) {
+            safeInt(MultilingSettingsMapper.KEY_ROW_HEIGHT_DP, 52)
+        } else {
+            val legacyGh = safeInt("K.gh", 52)
+            if (legacyGh in 34..84) legacyGh else 52
+        }.coerceIn(34, 84)
+
+        val keyGapVDp = if (prefs.contains("K.ghv")) {
+            safeInt("K.ghv", 6)
+        } else {
+            val legacyGh = safeInt("K.gh", 10)
+            if (legacyGh in 0..33) (legacyGh * 0.6f).toInt() else 6
+        }.coerceIn(0, 16)
+
         return KeyboardSettings(
             palette = ThemePalette.fromSlots(slots),
-            style = KeyboardStyle.fromId(prefs.getInt("V.stl", KeyboardStyle.OUTLINED.id)),
-            opacityPercent = prefs.getInt("V.op", 100).coerceIn(30, 100),
-            wallpaperUri = prefs.getString("S.WPU", null)?.takeIf { it.isNotBlank() },
-            wallpaperDimPercent = prefs.getInt("V.wpdim", 45).coerceIn(0, 90),
-            rowHeightDp = prefs.getInt("K.gh", 52).coerceIn(34, 84),
-            widthPercent = prefs.getInt("V.Wp", 100).coerceIn(55, 100),
-            horizontalOffsetPx = prefs.getInt("V.X", 0),
-            bottomMarginDp = prefs.getInt("V.bm", 4).coerceIn(0, 64),
-            suggestionBarHeightDp = prefs.getInt("V.brh", 40).coerceIn(28, 64),
-            keyGapHDp = prefs.getInt("K.gw", 4).coerceIn(0, 14),
-            keyGapVDp = prefs.getInt("K.ghv", 6).coerceIn(0, 16),
-            outerPaddingDp = prefs.getInt("K.pd", 4).coerceIn(0, 20),
-            cornerRadiusDp = prefs.getFloat("K.rx", 7f).coerceIn(0f, 24f),
-            mainFontSizeSp = prefs.getFloat("K.fs", 19f).coerceIn(11f, 32f),
-            subFontSizeSp = prefs.getFloat("K.fs2", 10f).coerceIn(7f, 16f),
-            boldText = prefs.getBoolean("V.FB", false),
-            showSubLabels = prefs.getBoolean("K.sal1", true),
-            allCapsLabels = prefs.getBoolean("K.auc", false),
-            showSpaceLang = prefs.getBoolean("K.sbl", true),
-            longSpaceBar = prefs.getBoolean("K.ls", false),
-            shiftAtBottom = prefs.getBoolean("K.skb", false),
-            floatingMode = prefs.getBoolean("V.fd", false),
-            splitMode = prefs.getBoolean("V.spl", false),
-            splitGapDp = prefs.getInt("V.splg", 48).coerceIn(16, 160),
-            showTopBar = prefs.getBoolean("C.tb", true),
-            activeLayoutId = prefs.getString("L.active", "en_qwerty") ?: "en_qwerty",
+            style = KeyboardStyle.fromId(safeInt("V.stl", KeyboardStyle.OUTLINED.id)),
+            opacityPercent = safeInt("V.op", 100).coerceIn(30, 100),
+            wallpaperUri = safeString("S.WPU", null)?.takeIf { it.isNotBlank() },
+            wallpaperDimPercent = safeInt("V.wpdim", 45).coerceIn(0, 90),
+            rowHeightDp = rowHeightDp,
+            widthPercent = safeInt("V.Wp", 100).coerceIn(55, 100),
+            horizontalOffsetPx = safeInt("V.X", 0),
+            bottomMarginDp = safeInt("V.bm", 4).coerceIn(0, 64),
+            suggestionBarHeightDp = safeInt("V.brh", 40).coerceIn(28, 64),
+            keyGapHDp = safeInt("K.gw", 4).coerceIn(0, 14),
+            keyGapVDp = keyGapVDp,
+            outerPaddingDp = safeInt("K.pd", 4).coerceIn(0, 20),
+            cornerRadiusDp = safeFloat("K.rx", 7f).coerceIn(0f, 24f),
+            mainFontSizeSp = mainFontSp,
+            subFontSizeSp = subFontSp,
+            boldText = safeBool("V.FB", false),
+            showSubLabels = safeBool("K.sal1", true),
+            allCapsLabels = safeBool("K.auc", false),
+            showSpaceLang = safeBool("K.sbl", true),
+            longSpaceBar = safeBool("K.ls", false),
+            shiftAtBottom = safeBool("K.skb", false),
+            floatingMode = safeBool("V.fd", false),
+            splitMode = safeBool("V.spl", false),
+            splitGapDp = safeInt("V.splg", 48).coerceIn(16, 160),
+            showTopBar = safeBool("C.tb", true),
+            activeLayoutId = safeString("L.active", "en_qwerty") ?: "en_qwerty",
             enabledLayoutIds = enabledIds,
-            predictionEnabled = prefs.getBoolean("I.P", true),
-            autoCorrectEnabled = prefs.getBoolean("I.ac", true),
-            autoCorrectExceptDigits = prefs.getBoolean("I.acx", true),
-            autoCorrectExceptUppercase = prefs.getBoolean("I.acx2", true),
-            backspaceUndoCorrection = prefs.getBoolean("I.obc", true),
-            autoCapEnabled = prefs.getBoolean("I.aA", true),
-            autoSaveNewWords = prefs.getBoolean("I.asw", true),
-            nextWordPrediction = prefs.getBoolean("I.nwp", true),
-            vowelOptional = prefs.getBoolean("I.vo", false),
-            guessMissingLetters = prefs.getBoolean("I.gml", true),
-            formatPunctuation = prefs.getBoolean("I.AP", true),
-            insertSpaceAfterPick = prefs.getBoolean("I.ps", true),
-            insertSpaceAfterSwipe = prefs.getBoolean("I.sw", true),
-            insertSpaceBeforeSwipe = prefs.getBoolean("I.isbs", false),
-            doubleSpaceSubstitution = prefs.getString("I.sp2", ". ") ?: ". ",
-            enterAsSendInIm = prefs.getBoolean("I.es", true),
-            predictInPasswords = prefs.getBoolean("I.pw", false),
-            inlineCalcEnabled = prefs.getBoolean("I.calc", true),
-            swipeTypingEnabled = prefs.getBoolean("I.gs", true),
-            gestureSensitivityPercent = prefs.getInt("K.gs2", 55).coerceIn(10, 100),
-            slidableModifiers = prefs.getBoolean("K.sa", true),
-            longPressAltEnabled = prefs.getBoolean("K.lp", true),
-            longPressLockEnabled = prefs.getBoolean("K.lpl", true),
-            longPressDelayMs = prefs.getInt("TE.to", 340).coerceIn(160, 900),
-            repeatDelayMs = prefs.getInt("TE.rt", 55).coerceIn(25, 250),
-            popupPreviewEnabled = prefs.getBoolean("K.pp", true),
-            spaceSlideAction = SpaceSlideAction.fromId(prefs.getInt("K.scm", 0)),
-            backspaceMode = BackspaceMode.fromId(prefs.getInt("K.del", 0)),
-            vibrationPercent = prefs.getInt("K.vb", 35).coerceIn(0, 100),
-            soundPercent = prefs.getInt("K.snd", 20).coerceIn(0, 100),
-            clipboardHistorySize = prefs.getInt("CM.sz", 12).coerceIn(0, 16),
-            clipboardEnabled = prefs.getBoolean("CM.en", true),
-            volumeCursorEnabled = prefs.getBoolean("PK.vk", true),
-            stickyModifiersEnabled = prefs.getBoolean("PK.stk", false),
-            shiftSpaceToggleOsk = prefs.getBoolean("PK.tk", true),
-            shiftBackspaceSwitchLang = prefs.getBoolean("PK.tl", true),
-            physicalRemap = PhysicalRemap.fromId(prefs.getInt("PK.rk", 0)),
+            predictionEnabled = safeBool("I.P", true),
+            autoCorrectEnabled = safeBool("I.ac", true),
+            autoCorrectExceptDigits = safeBool("I.acx", true),
+            autoCorrectExceptUppercase = safeBool("I.acx2", true),
+            backspaceUndoCorrection = safeBool("I.obc", true),
+            autoCapEnabled = safeBool("I.aA", true),
+            autoSaveNewWords = safeBool("I.asw", true),
+            nextWordPrediction = safeBool("I.nwp", true),
+            vowelOptional = safeBool("I.vo", false),
+            guessMissingLetters = safeBool("I.gml", true),
+            formatPunctuation = safeBool("I.AP", true),
+            insertSpaceAfterPick = safeBool("I.ps", true),
+            insertSpaceAfterSwipe = safeBool("I.sw", true),
+            insertSpaceBeforeSwipe = safeBool("I.isbs", false),
+            doubleSpaceSubstitution = safeString("I.sp2", ". ") ?: ". ",
+            enterAsSendInIm = safeBool("I.es", true),
+            predictInPasswords = safeBool("I.pw", false),
+            inlineCalcEnabled = safeBool("I.calc", true),
+            swipeTypingEnabled = safeBool("I.gs", true),
+            gestureSensitivityPercent = safeInt("K.gs2", 55).coerceIn(10, 100),
+            slidableModifiers = safeBool("K.sa", true),
+            longPressAltEnabled = safeBool("K.lp", true),
+            longPressLockEnabled = safeBool("K.lpl", true),
+            longPressDelayMs = safeInt("TE.to", 340).coerceIn(160, 900),
+            repeatDelayMs = safeInt("TE.rt", 55).coerceIn(25, 250),
+            popupPreviewEnabled = safeBool("K.pp", true),
+            spaceSlideAction = SpaceSlideAction.fromId(safeInt("K.scm", 0)),
+            backspaceMode = BackspaceMode.fromId(safeInt("K.del", 0)),
+            vibrationPercent = safeInt("K.vb", 35).coerceIn(0, 100),
+            soundPercent = safeInt("K.snd", 20).coerceIn(0, 100),
+            clipboardHistorySize = safeInt("CM.sz", 12).coerceIn(0, 16),
+            clipboardEnabled = safeBool("CM.en", true),
+            volumeCursorEnabled = safeBool("PK.vk", true),
+            stickyModifiersEnabled = safeBool("PK.stk", false),
+            shiftSpaceToggleOsk = safeBool("PK.tk", true),
+            shiftBackspaceSwitchLang = safeBool("PK.tl", true),
+            physicalRemap = PhysicalRemap.fromId(safeInt("PK.rk", 0)),
         )
     }
 
@@ -110,7 +168,8 @@ class SettingsStore(context: Context) {
         e.putInt("V.op", s.opacityPercent)
         if (s.wallpaperUri.isNullOrBlank()) e.remove("S.WPU") else e.putString("S.WPU", s.wallpaperUri)
         e.putInt("V.wpdim", s.wallpaperDimPercent)
-        e.putInt("K.gh", s.rowHeightDp)
+        e.putInt(MultilingSettingsMapper.KEY_ROW_HEIGHT_DP, s.rowHeightDp)
+        e.remove("K.gh") // keep clean; legacy K.gh is vertical gap, not row height
         e.putInt("V.Wp", s.widthPercent)
         e.putInt("V.X", s.horizontalOffsetPx)
         e.putInt("V.bm", s.bottomMarginDp)
@@ -182,7 +241,7 @@ class SettingsStore(context: Context) {
     fun exportText(themeOnly: Boolean): String {
         val map = linkedMapOf<String, Any>()
         for ((k, v) in prefs.all) {
-            if (v != null && k != "diy_layouts_v1" && k != "clipboard_history_v1") {
+            if (v != null && k != "diy_layouts_v1" && k != "clipboard_history_v1" && k != "user_dict_v1") {
                 map[k] = v
             }
         }
@@ -191,27 +250,25 @@ class SettingsStore(context: Context) {
 
     fun importText(text: String, themeOnly: Boolean = false): Int {
         val decoded = ThemeSettingsCodec.decodeSettings(text)
+        val normalized = MultilingSettingsMapper.normalize(decoded, themeOnly = themeOnly)
         val e = prefs.edit()
-        var count = 0
-        for ((k, v) in decoded) {
-            if (themeOnly && !k.contains("V.co") && k != "V.stl" && k != "K.rx" && k != "K.fs" && k != "V.FB") {
-                continue
-            }
+        for ((k, v) in normalized) {
             when (v) {
-                is Boolean -> e.putBoolean(k, v)
-                is Float -> e.putFloat(k, v)
-                is Int -> e.putInt(k, v)
-                is Long -> e.putLong(k, v)
-                is String -> e.putString(k, v)
-                else -> continue
+                is MultilingSettingsMapper.TypedValue.Bool -> e.putBoolean(k, v.value)
+                is MultilingSettingsMapper.TypedValue.FloatVal -> e.putFloat(k, v.value)
+                is MultilingSettingsMapper.TypedValue.IntVal -> e.putInt(k, v.value)
+                is MultilingSettingsMapper.TypedValue.LongVal -> e.putLong(k, v.value)
+                is MultilingSettingsMapper.TypedValue.StrVal -> e.putString(k, v.value)
             }
-            count++
+        }
+        // Clear any previously imported raw K.gh conflict
+        if (normalized.containsKey(MultilingSettingsMapper.KEY_KEY_GAP_V_DP)) {
+            e.remove("K.gh")
         }
         e.apply()
-        return count
+        return normalized.size
     }
 
-    // Named DIY layouts storage
     fun loadDiyLayouts(): List<DiyLayoutEntry> {
         val raw = prefs.getString("diy_layouts_v1", null) ?: return emptyList()
         return runCatching {
