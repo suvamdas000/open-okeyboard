@@ -106,3 +106,35 @@ data class KeyboardLayout(
     fun rowsFor(layer: LayerId): List<KeyboardRow> =
         layers[layer] ?: layers[LayerId.MAIN].orEmpty()
 }
+
+/**
+ * Pure-Kotlin geometry helpers for standard staggered keyboard rows
+ * (keeps `asdfghjkl` the same key width as `qwertyuiop`, centered with a 0.5-key indent,
+ * and widens flanking SHIFT/DEL on `zxcvbnm` to 1.5x so keys align diagonally).
+ */
+object RowLayoutMath {
+    fun computeMaxAlphaWeight(rows: List<KeyboardRow>): Float =
+        rows.filter { row -> row.keys.size >= 8 && row.keys.all { it is KeySpec.Literal } }
+            .maxOfOrNull { row -> row.keys.sumOf { it.weight.toDouble() }.toFloat() } ?: 0f
+
+    fun adjustAlphaRowWeights(keys: List<KeySpec>, maxAlphaWeight: Float): List<KeySpec> {
+        if (maxAlphaWeight < 9f || keys.size < 9) return keys
+        val first = keys.first()
+        val last = keys.last()
+        val isShiftDelFlanked = first is KeySpec.Special && first.token in setOf("SHIFT", "SYM", "SYM-X") &&
+            last is KeySpec.Special && last.token == "DEL" &&
+            keys.subList(1, keys.lastIndex).all { it is KeySpec.Literal }
+        if (!isShiftDelFlanked) return keys
+        val innerWeight = keys.subList(1, keys.lastIndex).sumOf { it.weight.toDouble() }.toFloat()
+        val needed = maxAlphaWeight - innerWeight
+        if (needed <= 2f) return keys
+        val sideW = (needed / 2f).coerceIn(1f, 2f)
+        return keys.mapIndexed { idx, key ->
+            if ((idx == 0 || idx == keys.lastIndex) && key is KeySpec.Special) {
+                key.copy(weight = sideW)
+            } else {
+                key
+            }
+        }
+    }
+}

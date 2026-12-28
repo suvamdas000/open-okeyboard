@@ -357,7 +357,7 @@ object JsonLayoutParser {
     fun defaultNumRows(): List<KeyboardRow> = listOf(
         "=123/[4D:\$£¥₹€][DEL]",
         "*456#[4D:%‰°℃℉](",
-        "+789-[4D::@;℃℉])",
+        "+789-[4D::@;'~])",
         "[LOCK][ALTGR:,]0[SPACE][][SYM:.][ENTER]",
     ).map { KeyboardRow(parseRow(it)) }
 

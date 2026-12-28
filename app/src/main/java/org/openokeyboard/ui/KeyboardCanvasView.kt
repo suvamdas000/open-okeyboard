@@ -19,6 +19,7 @@ import org.openokeyboard.layout.KeySpec
 import org.openokeyboard.layout.KeyboardLayout
 import org.openokeyboard.layout.KeyboardRow
 import org.openokeyboard.layout.LayerId
+import org.openokeyboard.layout.RowLayoutMath
 import org.openokeyboard.prefs.BackspaceMode
 import org.openokeyboard.prefs.KeyboardSettings
 import org.openokeyboard.prefs.SpaceSlideAction
@@ -243,18 +244,26 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
         val pressedKeys = pointers.values.mapNotNull { it.hitbox?.key }.toSet()
 
+        val maxAlphaWeight = RowLayoutMath.computeMaxAlphaWeight(rows)
+
         var y = pad
         for (rowIdx in rows.indices) {
             val row = rows[rowIdx]
             if (row.keys.isNotEmpty()) {
-                val keys = adjustBottomRow(row, rowIdx == rows.lastIndex)
-                val totalWeight = keys.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
+                val baseKeys = adjustBottomRow(row, rowIdx == rows.lastIndex)
+                val keys = RowLayoutMath.adjustAlphaRowWeights(baseKeys, maxAlphaWeight)
+                val rawTotalWeight = keys.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
                 val usableW = (width - pad * 2 - splitGap).coerceAtLeast(1f)
-                val unitW = usableW / totalWeight
-                val midWeight = totalWeight / 2f
+                val isStaggeredLiteralRow = maxAlphaWeight > 0f &&
+                    rawTotalWeight in 7f..(maxAlphaWeight - 0.25f) &&
+                    keys.all { it is KeySpec.Literal }
+                val effectiveRowWeight = if (isStaggeredLiteralRow) maxAlphaWeight else rawTotalWeight
+                val unitW = usableW / effectiveRowWeight
+                val indentX = if (isStaggeredLiteralRow) ((maxAlphaWeight - rawTotalWeight) * unitW) / 2f else 0f
+                val midWeight = rawTotalWeight / 2f
 
                 var accWeight = 0f
-                var x = pad
+                var x = pad + indentX
                 var splitApplied = false
                 for (key in keys) {
                     if (splitGap > 0f && !splitApplied && accWeight >= midWeight - 0.01f) {
@@ -435,11 +444,12 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
             if (settings.showSubLabels) {
                 val miniColor = if (isPressed) p.popupText else p.subText1
-                val mx = rect.width() * 0.27f
-                val my = rect.height() * 0.31f
+                val hasIconTokens = listOf(key.up, key.down, key.left, key.right).any { it.startsWith("[") && it.endsWith("]") }
+                val mx = rect.width() * (if (hasIconTokens) 0.27f else 0.25f)
+                val my = rect.height() * (if (hasIconTokens) 0.31f else 0.29f)
                 val iconSz = (minOf(rect.width(), rect.height()) * 0.14f).coerceIn(4f * density, 7f * density)
                 hintPaint.color = miniColor
-                hintPaint.textSize = (settings.subFontSizeSp - 0.5f).coerceAtLeast(7f) * scaledDensity
+                hintPaint.textSize = (settings.subFontSizeSp - (if (hasIconTokens) 0.5f else 1.2f)).coerceAtLeast(6.5f) * scaledDensity
                 if (key.up.isNotEmpty()) drawMini4DToken(canvas, rect.centerX(), rect.centerY() - my, key.up, miniColor, iconSz)
                 if (key.down.isNotEmpty()) drawMini4DToken(canvas, rect.centerX(), rect.centerY() + my, key.down, miniColor, iconSz)
                 if (key.left.isNotEmpty()) drawMini4DToken(canvas, rect.centerX() - mx, rect.centerY(), key.left, miniColor, iconSz)
@@ -898,6 +908,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 val rect = RectF(pad + c * colW + 4f * density, pad + r * rowH + 4f * density, pad + (c + 1) * colW - 4f * density, pad + (r + 1) * rowH - 4f * density)
                 val tip = when (action) {
                     "EDIT" -> "Edit / Arrows"
+                    "CLOSE" -> "ABC (Home)"
                     "VOICE" -> "Voice"
                     "SEARCH" -> "Search"
                     "IME_PICKER" -> "Switch Keyboard"
@@ -923,7 +934,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
         if (chosen != null) {
             if (chosen.isLayoutId) {
                 listener?.onSwitchLayoutById(chosen.action)
-            } else if (chosen.action != "CLOSE") {
+            } else {
                 listener?.onToolMenuAction(chosen.action)
             }
         }

@@ -7,6 +7,7 @@ import org.openokeyboard.layout.BuiltInLayouts
 import org.openokeyboard.layout.JsonLayoutParser
 import org.openokeyboard.layout.KeySpec
 import org.openokeyboard.layout.LayerId
+import org.openokeyboard.layout.RowLayoutMath
 
 class JsonLayoutParserTest {
 
@@ -94,5 +95,22 @@ class JsonLayoutParserTest {
         assertEquals(4, fourRow.rowsFor(LayerId.MAIN).size)
         assertEquals(4, qwerty.rowsFor(LayerId.NUM).size)
         assertEquals(5, qwerty.rowsFor(LayerId.FN).size)
+    }
+
+    @Test
+    fun staggeredQwertyKeepsStandardRowAlignment() {
+        val mainRows = BuiltInLayouts.getById("en_qwerty").rowsFor(LayerId.MAIN)
+        val maxAlpha = RowLayoutMath.computeMaxAlphaWeight(mainRows)
+        assertEquals(10f, maxAlpha, 0.001f)
+
+        // Home row `asdfghjkl` has 9 literal keys (indent = (10 - 9) / 2 = 0.5 key each side)
+        assertEquals(9, mainRows[2].keys.size)
+        assertTrue(mainRows[2].keys.all { it is KeySpec.Literal })
+
+        // Bottom letter row [SHIFT]zxcvbnm[DEL] gets 1.5f flanking weights so total = 10f
+        val row3 = RowLayoutMath.adjustAlphaRowWeights(mainRows[3].keys, maxAlpha)
+        assertEquals(1.5f, row3.first().weight, 0.001f)
+        assertEquals(1.5f, row3.last().weight, 0.001f)
+        assertEquals(10f, row3.sumOf { it.weight.toDouble() }.toFloat(), 0.001f)
     }
 }

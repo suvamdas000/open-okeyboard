@@ -389,7 +389,7 @@ class OpenOKeyboardService : InputMethodService() {
 
         view.toolMenu.listener = object : ToolMenuView.Listener {
             override fun onToolSelected(action: String) = handleToolMenuAction(action)
-            override fun onClose() = view.showPanel(ImeContainerView.Panel.KEYBOARD)
+            override fun onClose() = returnToHomeQwerty()
         }
     }
 
@@ -496,7 +496,11 @@ class OpenOKeyboardService : InputMethodService() {
                 toggleLayer(LayerId.EDIT)
             }
             "LOCK" -> {
-                editLocked = !editLocked
+                editLocked = false
+                shiftLocked = false
+                if (currentLayer != LayerId.MAIN) {
+                    currentLayer = LayerId.MAIN
+                }
                 syncViewState()
             }
             "CTRL", "CTRL_LOCK" -> { ctrlActive = !ctrlActive; syncViewState() }
@@ -651,7 +655,17 @@ class OpenOKeyboardService : InputMethodService() {
             "VOICE" -> launchVoiceIme()
             "IME_PICKER" -> handleSpecialKey("IME", false)
             "HIDE" -> requestHideSelf(0)
+            "CLOSE" -> returnToHomeQwerty()
         }
+    }
+
+    private fun returnToHomeQwerty() {
+        editLocked = false
+        shiftLocked = false
+        currentLayer = LayerId.MAIN
+        container?.showPanel(ImeContainerView.Panel.KEYBOARD)
+        syncViewState()
+        updateSuggestions()
     }
 
     private fun commitSmartText(rawText: String, recordUndo: Boolean) {
