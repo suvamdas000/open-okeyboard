@@ -21,6 +21,15 @@ class InputFeaturesTest {
         val s2 = InlineCalculator.evaluateSuffix("10+20/4=")
         assertNotNull(s2)
         assertEquals("15", s2!!.value)
+
+        val live = InlineCalculator.evaluateLive("10-3+7")
+        assertNotNull(live)
+        assertEquals("14", live!!.value)
+        assertEquals("= 14", live.display)
+        assertEquals(6, live.replaceLength)
+
+        assertEquals(null, InlineCalculator.evaluateLive("-5"))
+        assertEquals(null, InlineCalculator.evaluateLive("123"))
     }
 
     @Test

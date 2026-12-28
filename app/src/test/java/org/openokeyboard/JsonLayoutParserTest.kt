@@ -76,4 +76,23 @@ class JsonLayoutParserTest {
         assertEquals(4, layout.rowsFor(LayerId.MAIN).size)
         assertEquals(4, layout.rowsFor(LayerId.SHIFTED).size)
     }
+
+    @Test
+    fun defaultQwertyMatchesMultilingOFiveRowLayout() {
+        val qwerty = BuiltInLayouts.getById("en_qwerty")
+        val mainRows = qwerty.rowsFor(LayerId.MAIN)
+        assertEquals(5, mainRows.size)
+        assertEquals(5, mainRows[0].keys.size)
+        assertTrue(mainRows[0].keys.all { it is KeySpec.FourWay })
+
+        val bottom = mainRows.last().keys
+        assertEquals("TOOL", (bottom.first() as KeySpec.Special).token)
+        assertEquals("ENTER", (bottom.last() as KeySpec.Special).token)
+        assertTrue(bottom.any { it is KeySpec.Special && it.token == "SPACE" })
+
+        val fourRow = BuiltInLayouts.getById("en_qwerty_4row")
+        assertEquals(4, fourRow.rowsFor(LayerId.MAIN).size)
+        assertEquals(4, qwerty.rowsFor(LayerId.NUM).size)
+        assertEquals(5, qwerty.rowsFor(LayerId.FN).size)
+    }
 }

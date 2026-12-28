@@ -74,6 +74,7 @@ class ImeContainerView(context: Context) : FrameLayout(context) {
         val bottomPad = navBarBottomPx + (settings.bottomMarginDp * density).toInt()
         setPadding(0, 0, 0, bottomPad)
         setBackgroundColor(if (settings.floatingMode) 0x00000000 else settings.palette.background)
+        panelRoot.setBackgroundColor(settings.palette.background)
 
         val lp = (panelRoot.layoutParams as? LayoutParams) ?: LayoutParams(targetW, LayoutParams.WRAP_CONTENT)
         lp.width = targetW
@@ -87,8 +88,9 @@ class ImeContainerView(context: Context) : FrameLayout(context) {
     }
 
     private fun syncPanelHeight() {
-        val h = (lastSettings.rowHeightDp * 4 + lastSettings.keyGapVDp * 3 + lastSettings.outerPaddingDp * 2) * density
-        val panelH = h.toInt().coerceAtLeast((210 * density).toInt())
+        val rows = maxOf(5, keyboardView.currentRowCount())
+        val h = (lastSettings.rowHeightDp * rows + lastSettings.keyGapVDp * (rows - 1) + lastSettings.outerPaddingDp * 2) * density
+        val panelH = h.toInt().coerceAtLeast((225 * density).toInt())
         listOf(emojiPanel, clipboardPanel, transformPanel, toolMenu).forEach { v ->
             v.layoutParams = v.layoutParams?.apply { height = panelH }
         }

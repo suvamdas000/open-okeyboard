@@ -35,6 +35,28 @@ object InlineCalculator {
         return evaluateUnitConversion(textBeforeCursor)
     }
 
+    /**
+     * Evaluates a live trailing arithmetic expression without requiring a trailing `=`
+     * (e.g., `10-3+7` -> `= 14`), matching Multiling O's live candidate-bar calculator.
+     */
+    fun evaluateLive(textBeforeCursor: String): CalcSuggestion? {
+        evaluateSuffix(textBeforeCursor)?.let { return it }
+        if (textBeforeCursor.isEmpty()) return null
+        val trimmed = textBeforeCursor.trimEnd()
+        if (trimmed.isEmpty() || !trimmed.last().isDigit() && trimmed.last() != ')') return null
+        val expr = extractExpressionBeforeEquals(trimmed) ?: return null
+        if (!Regex("""[\d)]\s*[+\-－×*÷/^%]\s*[\d(]""").containsMatchIn(expr)) return null
+        val result = evaluateExpression(expr) ?: return null
+        if (!result.isFinite()) return null
+        val formatted = formatNumber(result)
+        val exprStart = trimmed.lastIndexOf(expr).coerceAtLeast(0)
+        return CalcSuggestion(
+            replaceLength = textBeforeCursor.length - exprStart,
+            display = "= $formatted",
+            value = formatted,
+        )
+    }
+
     private fun extractExpressionBeforeEquals(s: String): String? {
         val trimmed = s.trimEnd()
         if (trimmed.isEmpty()) return null

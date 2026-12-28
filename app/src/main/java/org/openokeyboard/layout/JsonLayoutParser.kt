@@ -355,10 +355,10 @@ object JsonLayoutParser {
     ).map { KeyboardRow(parseRow(it)) }
 
     fun defaultNumRows(): List<KeyboardRow> = listOf(
-        "+789[DEL]",
-        "-456=",
-        "*123[ENTER]",
-        "/0.%[SYM]",
+        "=123/[4D:\$£¥₹€][DEL]",
+        "*456#[4D:%‰°℃℉](",
+        "+789-[4D::@;℃℉])",
+        "[LOCK][ALTGR:,]0[SPACE][][SYM:.][ENTER]",
     ).map { KeyboardRow(parseRow(it)) }
 
     fun defaultEditRows(): List<KeyboardRow> = listOf(
@@ -369,10 +369,11 @@ object JsonLayoutParser {
     ).map { KeyboardRow(parseRow(it)) }
 
     fun defaultFnRows(): List<KeyboardRow> = listOf(
-        "[ESC][F1][F2][F3][F4][F5][F6]",
-        "[TAB][F7][F8][F9][F10][F11][F12]",
-        "[CTRL][ALT][HOME][UP][END][PGUP][DEL]",
-        "[SHIFT][LANG][LEFT][DOWN][RIGHT][PGDN][ENTER]",
+        "[ESC][F1][F2][F3][INFO][TOOL]",
+        "[TAB][F4][F5][F6][MC:°C:°C][MC:date:date]",
+        "[CAPS][F7][F8][F9][SYSRQ][MC:time:time]",
+        "[INSERT][F10][F11][F12][SCRLCK][SEARCH]",
+        "[LOCK][CTRL][ALT][NUMLCK][DEL][ENTER]",
     ).map { KeyboardRow(parseRow(it)) }
 
     fun defaultQwerty(): KeyboardLayout = BuiltInLayouts.getById("en_qwerty")

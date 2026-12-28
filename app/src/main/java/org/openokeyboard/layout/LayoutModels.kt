@@ -63,7 +63,7 @@ sealed interface KeySpec {
             else -> payload.ifEmpty { prefix }
         }
         override val secondaryLabel: String? get() = when (prefix) {
-            "ALTGR" -> if (payload.isNotEmpty()) "Alt" else null
+            "ALTGR" -> if (payload.isNotEmpty()) "AltGr" else null
             "SYM" -> if (payload.isNotEmpty()) "Sym" else null
             "123" -> if (payload.isNotEmpty()) "123" else null
             else -> null

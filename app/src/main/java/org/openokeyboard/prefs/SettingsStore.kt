@@ -57,7 +57,7 @@ class SettingsStore(context: Context) {
     }
 
     fun load(): KeyboardSettings {
-        val slots = ThemePalette.O_DARK_TEAL.toSlots()
+        val slots = ThemePalette.O_SLATE.toSlots()
         for (i in 0 until 19) {
             if (prefs.contains("V.co$i")) {
                 slots[i] = safeInt("V.co$i", slots[i])
@@ -69,32 +69,32 @@ class SettingsStore(context: Context) {
             ?.map { it.trim() }
             ?.filter { it.isNotEmpty() }
             ?.ifEmpty { null }
-            ?: listOf("en_qwerty", "hi_devanagari", "en_dev_fn", "en_4d_compact")
+            ?: listOf("en_qwerty", "hi_devanagari", "bn_bengali", "en_dev_fn", "en_4d_compact")
 
         // Self-heal font sizes if an older version stored raw Multiling O percentages (e.g. K.fs=85 Int)
-        val rawFs = safeFloat("K.fs", 19f)
+        val rawFs = safeFloat("K.fs", 17f)
         val mainFontSp = (if (rawFs > 40f) 19f * (rawFs / 100f) else rawFs).coerceIn(11f, 32f)
-        val rawFs2 = safeFloat("K.fs2", 10f)
+        val rawFs2 = safeFloat("K.fs2", 9f)
         val subFontSp = (if (rawFs2 > 25f) 10f * (rawFs2 / 100f) else rawFs2).coerceIn(7f, 16f)
 
         // Self-heal row height vs vertical gap (legacy Multiling O stores vertical gap in K.gh)
         val rowHeightDp = if (prefs.contains(MultilingSettingsMapper.KEY_ROW_HEIGHT_DP)) {
-            safeInt(MultilingSettingsMapper.KEY_ROW_HEIGHT_DP, 52)
+            safeInt(MultilingSettingsMapper.KEY_ROW_HEIGHT_DP, 46)
         } else {
-            val legacyGh = safeInt("K.gh", 52)
-            if (legacyGh in 34..84) legacyGh else 52
+            val legacyGh = safeInt("K.gh", 46)
+            if (legacyGh in 34..84) legacyGh else 46
         }.coerceIn(34, 84)
 
         val keyGapVDp = if (prefs.contains("K.ghv")) {
-            safeInt("K.ghv", 6)
+            safeInt("K.ghv", 4)
         } else {
-            val legacyGh = safeInt("K.gh", 10)
-            if (legacyGh in 0..33) (legacyGh * 0.6f).toInt() else 6
+            val legacyGh = safeInt("K.gh", 8)
+            if (legacyGh in 0..33) (legacyGh * 0.6f).toInt() else 4
         }.coerceIn(0, 16)
 
         return KeyboardSettings(
             palette = ThemePalette.fromSlots(slots),
-            style = KeyboardStyle.fromId(safeInt("V.stl", KeyboardStyle.OUTLINED.id)),
+            style = KeyboardStyle.fromId(safeInt("V.stl", KeyboardStyle.MINIMAL.id)),
             opacityPercent = safeInt("V.op", 100).coerceIn(30, 100),
             wallpaperUri = safeString("S.WPU", null)?.takeIf { it.isNotBlank() },
             wallpaperDimPercent = safeInt("V.wpdim", 45).coerceIn(0, 90),
@@ -102,11 +102,11 @@ class SettingsStore(context: Context) {
             widthPercent = safeInt("V.Wp", 100).coerceIn(55, 100),
             horizontalOffsetPx = safeInt("V.X", 0),
             bottomMarginDp = safeInt("V.bm", 4).coerceIn(0, 64),
-            suggestionBarHeightDp = safeInt("V.brh", 40).coerceIn(28, 64),
+            suggestionBarHeightDp = safeInt("V.brh", 38).coerceIn(28, 64),
             keyGapHDp = safeInt("K.gw", 4).coerceIn(0, 14),
             keyGapVDp = keyGapVDp,
             outerPaddingDp = safeInt("K.pd", 4).coerceIn(0, 20),
-            cornerRadiusDp = safeFloat("K.rx", 7f).coerceIn(0f, 24f),
+            cornerRadiusDp = safeFloat("K.rx", 18f).coerceIn(0f, 24f),
             mainFontSizeSp = mainFontSp,
             subFontSizeSp = subFontSp,
             boldText = safeBool("V.FB", false),

@@ -35,24 +35,24 @@ enum class PhysicalRemap(val id: Int, val label: String) {
 
 data class KeyboardSettings(
     // Active theme & style
-    val palette: ThemePalette = ThemePalette.O_DARK_TEAL,
-    val style: KeyboardStyle = KeyboardStyle.OUTLINED,
+    val palette: ThemePalette = ThemePalette.O_SLATE,
+    val style: KeyboardStyle = KeyboardStyle.MINIMAL,
     val opacityPercent: Int = 100,
     val wallpaperUri: String? = null,
     val wallpaperDimPercent: Int = 45,
 
     // Geometry & sizing
-    val rowHeightDp: Int = 52,
+    val rowHeightDp: Int = 46,
     val widthPercent: Int = 100,
     val horizontalOffsetPx: Int = 0,
     val bottomMarginDp: Int = 4,
-    val suggestionBarHeightDp: Int = 40,
+    val suggestionBarHeightDp: Int = 38,
     val keyGapHDp: Int = 4,
-    val keyGapVDp: Int = 6,
+    val keyGapVDp: Int = 4,
     val outerPaddingDp: Int = 4,
-    val cornerRadiusDp: Float = 7f,
-    val mainFontSizeSp: Float = 19f,
-    val subFontSizeSp: Float = 10f,
+    val cornerRadiusDp: Float = 18f,
+    val mainFontSizeSp: Float = 17f,
+    val subFontSizeSp: Float = 9f,
     val boldText: Boolean = false,
     val showSubLabels: Boolean = true,
     val allCapsLabels: Boolean = false,

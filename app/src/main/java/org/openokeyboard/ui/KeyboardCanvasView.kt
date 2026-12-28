@@ -52,7 +52,20 @@ class KeyboardCanvasView @JvmOverloads constructor(
         fun onExitResizeMode()
         fun onToggleFloating()
         fun onToggleSplit()
+        fun onToolMenuAction(action: String)
+        fun onSwitchLayoutById(layoutId: String)
     }
+
+    private enum class OverlayMode { NONE, SPACE_TREE, TOOL_GRID }
+
+    private data class OverlayItem(
+        val rect: RectF,
+        val label: String,
+        val tooltip: String,
+        val action: String,
+        val isLayoutId: Boolean = false,
+        val isOriginPill: Boolean = false,
+    )
 
     var listener: Listener? = null
 
@@ -68,6 +81,15 @@ class KeyboardCanvasView @JvmOverloads constructor(
     private var resizeMode: Boolean = false
     private var languagePreviewText: String? = null
     private var isSlidingModifier: Boolean = false
+    private var overlayMode: OverlayMode = OverlayMode.NONE
+    private var overlayOriginRect = RectF()
+    private val overlayItems = mutableListOf<OverlayItem>()
+    private var hoveredOverlayIdx: Int = -1
+    private var overlayPointerId: Int = -1
+    private var quickLanguageEntries: List<Pair<String, String>> = listOf(
+        "hi_devanagari" to "हिन्दी",
+        "bn_bengali" to "বাংলা",
+    )
 
     private data class KeyHitbox(val rect: RectF, val key: KeySpec, val isRowShift: Boolean = false)
 
@@ -166,6 +188,12 @@ class KeyboardCanvasView @JvmOverloads constructor(
         if (heightChanged) requestLayout()
         invalidate()
     }
+
+    fun setQuickLanguages(entries: List<Pair<String, String>>) {
+        quickLanguageEntries = entries
+    }
+
+    fun currentRowCount(): Int = layout.rowsFor(activeLayer).size.coerceAtLeast(1)
 
     fun getKeyCenters(): Map<Char, KeyPoint> = keyCenters
 
@@ -278,6 +306,9 @@ class KeyboardCanvasView @JvmOverloads constructor(
         if (resizeMode) {
             drawResizeOverlay(canvas)
         }
+        if (overlayMode != OverlayMode.NONE) {
+            drawGestureOverlay(canvas)
+        }
     }
 
     private fun adjustBottomRow(row: KeyboardRow, isLastRow: Boolean): List<KeySpec> {
@@ -313,13 +344,13 @@ class KeyboardCanvasView @JvmOverloads constructor(
         val fillColor = when {
             isPressed -> p.highlight
             isActiveMod -> p.highlight
-            isEnter -> p.highlight
+            isEnter && style != KeyboardStyle.MINIMAL -> p.highlight
             isSpace -> p.spaceBar
             isFunc -> p.key2
             else -> p.key1
         }
         val fgColor = when {
-            isPressed || isActiveMod || isEnter -> p.resolvedPopupText()
+            isPressed || isActiveMod || (isEnter && style != KeyboardStyle.MINIMAL) -> p.resolvedPopupText()
             isSpace -> p.resolvedSpaceBarText()
             isFunc -> p.resolvedText2()
             else -> p.text1
@@ -340,8 +371,8 @@ class KeyboardCanvasView @JvmOverloads constructor(
             }
         }
 
-        // Key body
-        if (style != KeyboardStyle.MINIMAL || isPressed || isSpace || isActiveMod || isEnter) {
+        // Key body (MINIMAL is Multiling O's default borderless style with rounded Spacebar pill)
+        if (style != KeyboardStyle.MINIMAL || isPressed || isSpace || isActiveMod) {
             keyPaint.color = fillColor
             canvas.drawRoundRect(rect, radius, radius, keyPaint)
         }
@@ -369,16 +400,16 @@ class KeyboardCanvasView @JvmOverloads constructor(
             )
         }
 
-        // Draw Spacebar content
+        // Draw Spacebar content (clean language label matching Multiling O)
         if (isSpace) {
             val label = if (settings.showSpaceLang) {
-                "‹  ${layout.title.substringBefore(" (")}  ›"
+                layout.title.substringBefore(" (")
             } else {
                 ""
             }
             if (label.isNotEmpty()) {
                 textPaint.color = fgColor
-                textPaint.textSize = (settings.mainFontSizeSp * 0.68f) * scaledDensity
+                textPaint.textSize = (settings.mainFontSizeSp * 0.78f) * scaledDensity
                 val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
                 canvas.drawText(label, rect.centerX(), ty, textPaint)
                 textPaint.textSize = settings.mainFontSizeSp * scaledDensity
@@ -391,35 +422,42 @@ class KeyboardCanvasView @JvmOverloads constructor(
             return
         }
 
-        // Draw 4D/8D directional key mini-hints
+        // Draw 4D/8D directional key mini-hints (supports blank center icon clusters like Multiling O row 0)
         if (key is KeySpec.FourWay) {
-            val center = formatLabel(key.center)
-            textPaint.color = fgColor
-            textPaint.textSize = (settings.mainFontSizeSp * 0.92f) * scaledDensity
-            val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
-            canvas.drawText(center, rect.centerX(), ty, textPaint)
+            val hasCenter = key.center.isNotEmpty() && key.center != " "
+            val center = if (hasCenter) formatLabel(key.center) else ""
+            if (hasCenter) {
+                textPaint.color = fgColor
+                textPaint.textSize = (settings.mainFontSizeSp * 0.90f) * scaledDensity
+                val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+                canvas.drawText(center, rect.centerX(), ty, textPaint)
+            }
 
             if (settings.showSubLabels) {
-                hintPaint.color = if (isPressed) p.popupText else p.subText1
-                val mx = rect.width() * 0.28f
-                val my = rect.height() * 0.30f
-                val baseY = rect.centerY() - (hintPaint.descent() + hintPaint.ascent()) / 2f
-                if (key.up.isNotEmpty()) canvas.drawText(compactHint(key.up), rect.centerX(), baseY - my, hintPaint)
-                if (key.down.isNotEmpty()) canvas.drawText(compactHint(key.down), rect.centerX(), baseY + my, hintPaint)
-                if (key.left.isNotEmpty()) canvas.drawText(compactHint(key.left), rect.centerX() - mx, baseY, hintPaint)
-                if (key.right.isNotEmpty()) canvas.drawText(compactHint(key.right), rect.centerX() + mx, baseY, hintPaint)
+                val miniColor = if (isPressed) p.popupText else p.subText1
+                val mx = rect.width() * 0.27f
+                val my = rect.height() * 0.31f
+                val iconSz = (minOf(rect.width(), rect.height()) * 0.14f).coerceIn(4f * density, 7f * density)
+                hintPaint.color = miniColor
+                hintPaint.textSize = (settings.subFontSizeSp - 0.5f).coerceAtLeast(7f) * scaledDensity
+                if (key.up.isNotEmpty()) drawMini4DToken(canvas, rect.centerX(), rect.centerY() - my, key.up, miniColor, iconSz)
+                if (key.down.isNotEmpty()) drawMini4DToken(canvas, rect.centerX(), rect.centerY() + my, key.down, miniColor, iconSz)
+                if (key.left.isNotEmpty()) drawMini4DToken(canvas, rect.centerX() - mx, rect.centerY(), key.left, miniColor, iconSz)
+                if (key.right.isNotEmpty()) drawMini4DToken(canvas, rect.centerX() + mx, rect.centerY(), key.right, miniColor, iconSz)
             }
             textPaint.textSize = settings.mainFontSizeSp * scaledDensity
             return
         }
 
-        // Regular label
+        // Regular label with bottom-centered sub-label (matching Multiling O)
         val rawLabel = formatLabel(key.primaryLabel)
+        val sub = if (settings.showSubLabels) key.secondaryLabel else null
         val scale = when {
             rawLabel.length >= 4 -> 0.58f
             rawLabel.length >= 2 -> 0.72f
             else -> 1f
         }
+        val mainShiftUp = if (!sub.isNullOrEmpty()) 3.8f * density else 0f
         textPaint.color = fgColor
         textPaint.textSize = settings.mainFontSizeSp * scale * scaledDensity
         val textShadow = if (isFunc) p.text2Shadow else p.text1Shadow
@@ -428,19 +466,109 @@ class KeyboardCanvasView @JvmOverloads constructor(
         } else {
             textPaint.clearShadowLayer()
         }
-        val ty = rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+        val ty = rect.centerY() - mainShiftUp - (textPaint.descent() + textPaint.ascent()) / 2f
         canvas.drawText(rawLabel, rect.centerX(), ty, textPaint)
         textPaint.clearShadowLayer()
         textPaint.textSize = settings.mainFontSizeSp * scaledDensity
 
-        // Corner sub-label hint
-        if (settings.showSubLabels) {
-            val sub = key.secondaryLabel
-            if (!sub.isNullOrEmpty()) {
-                subPaint.color = if (isPressed) p.popupText else p.subText1
-                canvas.drawText(sub, rect.right - 4.5f * density, rect.top + 11f * density, subPaint)
+        // Bottom-centered sub-label hint
+        if (!sub.isNullOrEmpty()) {
+            hintPaint.color = if (isPressed) p.popupText else p.subText1
+            hintPaint.textSize = settings.subFontSizeSp * scaledDensity
+            canvas.drawText(sub, rect.centerX(), rect.bottom - 4.5f * density, hintPaint)
+        }
+    }
+
+    private fun drawMini4DToken(canvas: Canvas, cx: Float, cy: Float, token: String, color: Int, s: Float) {
+        if (token.startsWith("[") && token.endsWith("]")) {
+            val t = token.substring(1, token.length - 1).uppercase(Locale.ENGLISH)
+            iconPaint.color = color
+            iconPaint.strokeWidth = 1.2f * density
+            iconFillPaint.color = color
+            when (t) {
+                "UP" -> {
+                    val p = Path().apply {
+                        moveTo(cx, cy - s * 0.7f); lineTo(cx + s * 0.7f, cy + s * 0.5f); lineTo(cx - s * 0.7f, cy + s * 0.5f); close()
+                    }
+                    canvas.drawPath(p, iconFillPaint); return
+                }
+                "DOWN" -> {
+                    val p = Path().apply {
+                        moveTo(cx, cy + s * 0.7f); lineTo(cx + s * 0.7f, cy - s * 0.5f); lineTo(cx - s * 0.7f, cy - s * 0.5f); close()
+                    }
+                    canvas.drawPath(p, iconFillPaint); return
+                }
+                "LEFT" -> {
+                    val p = Path().apply {
+                        moveTo(cx - s * 0.7f, cy); lineTo(cx + s * 0.5f, cy - s * 0.7f); lineTo(cx + s * 0.5f, cy + s * 0.7f); close()
+                    }
+                    canvas.drawPath(p, iconFillPaint); return
+                }
+                "RIGHT" -> {
+                    val p = Path().apply {
+                        moveTo(cx + s * 0.7f, cy); lineTo(cx - s * 0.5f, cy - s * 0.7f); lineTo(cx - s * 0.5f, cy + s * 0.7f); close()
+                    }
+                    canvas.drawPath(p, iconFillPaint); return
+                }
+                "HOME" -> {
+                    canvas.drawLine(cx - s * 0.7f, cy - s * 0.6f, cx - s * 0.7f, cy + s * 0.6f, iconPaint)
+                    canvas.drawLine(cx + s * 0.7f, cy, cx - s * 0.3f, cy, iconPaint)
+                    canvas.drawLine(cx + s * 0.1f, cy - s * 0.45f, cx - s * 0.35f, cy, iconPaint)
+                    canvas.drawLine(cx + s * 0.1f, cy + s * 0.45f, cx - s * 0.35f, cy, iconPaint)
+                    return
+                }
+                "END" -> {
+                    canvas.drawLine(cx + s * 0.7f, cy - s * 0.6f, cx + s * 0.7f, cy + s * 0.6f, iconPaint)
+                    canvas.drawLine(cx - s * 0.7f, cy, cx + s * 0.3f, cy, iconPaint)
+                    canvas.drawLine(cx - s * 0.1f, cy - s * 0.45f, cx + s * 0.35f, cy, iconPaint)
+                    canvas.drawLine(cx - s * 0.1f, cy + s * 0.45f, cx + s * 0.35f, cy, iconPaint)
+                    return
+                }
+                "COPY" -> {
+                    canvas.drawRect(RectF(cx - s * 0.55f, cy - s * 0.35f, cx + s * 0.25f, cy + s * 0.65f), iconPaint)
+                    canvas.drawLine(cx - s * 0.2f, cy - s * 0.65f, cx + s * 0.6f, cy - s * 0.65f, iconPaint)
+                    canvas.drawLine(cx + s * 0.6f, cy - s * 0.65f, cx + s * 0.6f, cy + s * 0.3f, iconPaint)
+                    return
+                }
+                "PASTE" -> {
+                    canvas.drawRect(RectF(cx - s * 0.55f, cy - s * 0.5f, cx + s * 0.55f, cy + s * 0.7f), iconPaint)
+                    canvas.drawRect(RectF(cx - s * 0.25f, cy - s * 0.7f, cx + s * 0.25f, cy - s * 0.35f), iconFillPaint)
+                    return
+                }
+                "CUT" -> {
+                    canvas.drawCircle(cx - s * 0.38f, cy + s * 0.45f, s * 0.22f, iconPaint)
+                    canvas.drawCircle(cx + s * 0.38f, cy + s * 0.45f, s * 0.22f, iconPaint)
+                    canvas.drawLine(cx - s * 0.2f, cy + s * 0.25f, cx + s * 0.45f, cy - s * 0.65f, iconPaint)
+                    canvas.drawLine(cx + s * 0.2f, cy + s * 0.25f, cx - s * 0.45f, cy - s * 0.65f, iconPaint)
+                    return
+                }
+                "ALL" -> {
+                    canvas.drawRect(RectF(cx - s * 0.6f, cy - s * 0.6f, cx + s * 0.6f, cy + s * 0.6f), iconPaint)
+                    canvas.drawRect(RectF(cx - s * 0.28f, cy - s * 0.28f, cx + s * 0.28f, cy + s * 0.28f), iconFillPaint)
+                    return
+                }
+                "DEL" -> {
+                    val p = Path().apply {
+                        moveTo(cx - s * 0.9f, cy); lineTo(cx - s * 0.3f, cy - s * 0.55f)
+                        lineTo(cx + s * 0.8f, cy - s * 0.55f); lineTo(cx + s * 0.8f, cy + s * 0.55f)
+                        lineTo(cx - s * 0.3f, cy + s * 0.55f); close()
+                    }
+                    canvas.drawPath(p, iconFillPaint)
+                    return
+                }
+                "FDEL" -> {
+                    val p = Path().apply {
+                        moveTo(cx + s * 0.9f, cy); lineTo(cx + s * 0.3f, cy - s * 0.55f)
+                        lineTo(cx - s * 0.8f, cy - s * 0.55f); lineTo(cx - s * 0.8f, cy + s * 0.55f)
+                        lineTo(cx + s * 0.3f, cy + s * 0.55f); close()
+                    }
+                    canvas.drawPath(p, iconFillPaint)
+                    return
+                }
             }
         }
+        val baseY = cy - (hintPaint.descent() + hintPaint.ascent()) / 2f
+        canvas.drawText(compactHint(token), cx, baseY, hintPaint)
     }
 
     private fun compactHint(token: String): String =
@@ -522,15 +650,17 @@ class KeyboardCanvasView @JvmOverloads constructor(
             "DEL" -> {
                 val path = Path().apply {
                     moveTo(cx - s * 1.15f, cy)
-                    lineTo(cx - s * 0.45f, cy - s * 0.7f)
-                    lineTo(cx + s * 1.05f, cy - s * 0.7f)
-                    lineTo(cx + s * 1.05f, cy + s * 0.7f)
-                    lineTo(cx - s * 0.45f, cy + s * 0.7f)
+                    lineTo(cx - s * 0.45f, cy - s * 0.68f)
+                    lineTo(cx + s * 1.05f, cy - s * 0.68f)
+                    lineTo(cx + s * 1.05f, cy + s * 0.68f)
+                    lineTo(cx - s * 0.45f, cy + s * 0.68f)
                     close()
                 }
-                canvas.drawPath(path, iconPaint)
-                canvas.drawLine(cx - s * 0.15f, cy - s * 0.3f, cx + s * 0.55f, cy + s * 0.3f, iconPaint)
-                canvas.drawLine(cx + s * 0.55f, cy - s * 0.3f, cx - s * 0.15f, cy + s * 0.3f, iconPaint)
+                canvas.drawPath(path, iconFillPaint)
+                iconPaint.color = (0xFF000000.toInt() or (settings.palette.background and 0x00FFFFFF))
+                iconPaint.strokeWidth = 2.0f * density
+                canvas.drawLine(cx - s * 0.1f, cy - s * 0.28f, cx + s * 0.55f, cy + s * 0.28f, iconPaint)
+                canvas.drawLine(cx + s * 0.55f, cy - s * 0.28f, cx - s * 0.1f, cy + s * 0.28f, iconPaint)
                 return true
             }
             "ENTER" -> {
@@ -609,16 +739,38 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 )
                 return true
             }
+            "LOCK" -> {
+                val bodyTop = cy - s * 0.1f
+                val body = RectF(cx - s * 0.65f, bodyTop, cx + s * 0.65f, cy + s * 0.85f)
+                canvas.drawArc(
+                    RectF(cx - s * 0.42f, cy - s * 0.85f, cx + s * 0.42f, bodyTop + s * 0.35f),
+                    180f, 180f, false, iconPaint,
+                )
+                if (editLocked || shiftLocked) {
+                    canvas.drawRoundRect(body, 2f * density, 2f * density, iconFillPaint)
+                } else {
+                    canvas.drawRoundRect(body, 2f * density, 2f * density, iconPaint)
+                }
+                return true
+            }
+            "SEARCH" -> {
+                canvas.drawCircle(cx - s * 0.15f, cy - s * 0.15f, s * 0.62f, iconPaint)
+                canvas.drawLine(cx + s * 0.3f, cy + s * 0.3f, cx + s * 0.9f, cy + s * 0.9f, iconPaint)
+                return true
+            }
             "TOOL" -> {
-                canvas.drawCircle(cx, cy, s * 0.42f, iconPaint)
-                for (k in 0 until 6) {
-                    val ang = Math.toRadians(k * 60.0)
-                    val x1 = cx + (Math.cos(ang) * s * 0.52f).toFloat()
-                    val y1 = cy + (Math.sin(ang) * s * 0.52f).toFloat()
-                    val x2 = cx + (Math.cos(ang) * s * 0.85f).toFloat()
-                    val y2 = cy + (Math.sin(ang) * s * 0.85f).toFloat()
+                for (k in 0 until 8) {
+                    val ang = Math.toRadians(k * 45.0)
+                    val x1 = cx + (Math.cos(ang) * s * 0.48f).toFloat()
+                    val y1 = cy + (Math.sin(ang) * s * 0.48f).toFloat()
+                    val x2 = cx + (Math.cos(ang) * s * 0.92f).toFloat()
+                    val y2 = cy + (Math.sin(ang) * s * 0.92f).toFloat()
+                    iconPaint.strokeWidth = 3.2f * density
                     canvas.drawLine(x1, y1, x2, y2, iconPaint)
                 }
+                canvas.drawCircle(cx, cy, s * 0.64f, iconFillPaint)
+                iconFillPaint.color = (0xFF000000.toInt() or (settings.palette.background and 0x00FFFFFF))
+                canvas.drawCircle(cx, cy, s * 0.28f, iconFillPaint)
                 return true
             }
             else -> return false
@@ -690,6 +842,149 @@ class KeyboardCanvasView @JvmOverloads constructor(
             textPaint.textSize = 22f * scaledDensity
             val ty = popupRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
             canvas.drawText(compactHint(preview), popupRect.centerX(), ty, textPaint)
+        }
+    }
+
+    private fun openGestureOverlay(mode: OverlayMode, originRect: RectF, pid: Int) {
+        cancelTimers()
+        overlayMode = mode
+        overlayPointerId = pid
+        overlayOriginRect.set(originRect)
+        overlayItems.clear()
+        hoveredOverlayIdx = -1
+
+        val w = width.toFloat().coerceAtLeast(1f)
+        val h = height.toFloat().coerceAtLeast(1f)
+        val pad = 8f * density
+
+        if (mode == OverlayMode.SPACE_TREE) {
+            val colW = (w - pad * 2) / 3f
+            val rowH = (h - pad * 2) / 5f
+            fun cell(c: Int, r: Int, label: String, action: String, isLayoutId: Boolean = false) {
+                val rect = RectF(pad + c * colW + 4f * density, pad + r * rowH + 4f * density, pad + (c + 1) * colW - 4f * density, pad + (r + 1) * rowH - 4f * density)
+                overlayItems += OverlayItem(rect, label, label, action, isLayoutId = isLayoutId)
+            }
+            // Top 3 actions matching Multiling O (frame_002.png)
+            cell(0, 0, "Languages…", "LANGS")
+            cell(1, 0, "Keyboards…", "IME_PICKER")
+            cell(2, 0, "Layouts…", "LAYOUTS")
+
+            // Left column: quick alternate languages
+            val langs = quickLanguageEntries.take(2)
+            if (langs.isNotEmpty()) {
+                langs.forEachIndexed { idx, (id, name) ->
+                    cell(0, 4 - idx, name, id, isLayoutId = true)
+                }
+            }
+
+            // Right column: quick QWERTY/2ABC/QWERTZ presets matching frame_002.png
+            cell(2, 1, "2ABC", "en_t9_4d", isLayoutId = true)
+            cell(2, 2, "QWERTZ", "de_qwertz", isLayoutId = true)
+            cell(2, 3, "QWERTY", "en_qwerty", isLayoutId = true)
+            cell(2, 4, "QWERTY (4-Row)", "en_qwerty_4row", isLayoutId = true)
+        } else if (mode == OverlayMode.TOOL_GRID) {
+            val colW = (w - pad * 2) / 4f
+            val rowH = (h - pad * 2) / 5f
+            val items = listOf(
+                "About" to "ABOUT", "Settings" to "SETTINGS", "Autotext" to "AUTOTEXT", "Theme" to "THEMES",
+                "Transform" to "TRANSFORM", "Fn" to "FN", "◀ ▲ ▶" to "EDIT", "Restart" to "RESTART",
+                "Emoji ☺" to "EMOJI", "123" to "123", "Clipboard" to "CLIPBOARD", "Size / Float" to "SIZE",
+                "Autocorrect" to "AUTOCORRECT", "Predict" to "PREDICT", "Font" to "FONT", "Languages…" to "LANGS",
+                "ABC" to "CLOSE", "🎤" to "VOICE", "🔍" to "SEARCH", "⌨" to "IME_PICKER",
+            )
+            items.forEachIndexed { idx, (label, action) ->
+                val r = idx / 4
+                val c = idx % 4
+                val rect = RectF(pad + c * colW + 4f * density, pad + r * rowH + 4f * density, pad + (c + 1) * colW - 4f * density, pad + (r + 1) * rowH - 4f * density)
+                val tip = when (action) {
+                    "EDIT" -> "Edit / Arrows"
+                    "VOICE" -> "Voice"
+                    "SEARCH" -> "Search"
+                    "IME_PICKER" -> "Switch Keyboard"
+                    else -> label
+                }
+                overlayItems += OverlayItem(rect, label, tip, action)
+            }
+        }
+        invalidate()
+    }
+
+    private fun updateOverlayHover(x: Float, y: Float) {
+        hoveredOverlayIdx = overlayItems.indexOfFirst { it.rect.contains(x, y) }
+        invalidate()
+    }
+
+    private fun finishGestureOverlay() {
+        val chosen = overlayItems.getOrNull(hoveredOverlayIdx)
+        overlayMode = OverlayMode.NONE
+        overlayPointerId = -1
+        hoveredOverlayIdx = -1
+        overlayItems.clear()
+        if (chosen != null) {
+            if (chosen.isLayoutId) {
+                listener?.onSwitchLayoutById(chosen.action)
+            } else if (chosen.action != "CLOSE") {
+                listener?.onToolMenuAction(chosen.action)
+            }
+        }
+        invalidate()
+    }
+
+    private fun drawGestureOverlay(canvas: Canvas) {
+        val p = settings.palette
+        val bgColor = (0xEE000000.toInt() or (p.background and 0x00FFFFFF))
+        keyPaint.color = bgColor
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), keyPaint)
+
+        val pillR = 18f * density
+        val hovered = overlayItems.getOrNull(hoveredOverlayIdx)
+
+        // Draw connecting line between origin pill and hovered pill (matches frame_002 / frame_048)
+        if (hovered != null) {
+            trailPaint.color = p.highlight
+            trailPaint.strokeWidth = 2.6f * density
+            canvas.drawLine(
+                overlayOriginRect.centerX(),
+                overlayOriginRect.centerY(),
+                hovered.rect.centerX(),
+                hovered.rect.centerY(),
+                trailPaint,
+            )
+        }
+
+        // Draw origin pill highlight
+        keyPaint.color = p.highlight
+        canvas.drawRoundRect(overlayOriginRect, pillR, pillR, keyPaint)
+
+        // Draw items
+        for ((idx, item) in overlayItems.withIndex()) {
+            val isHov = idx == hoveredOverlayIdx
+            if (isHov) {
+                keyPaint.color = p.highlight
+                canvas.drawRoundRect(item.rect, pillR, pillR, keyPaint)
+                textPaint.color = 0xFF1A2226.toInt()
+            } else {
+                textPaint.color = p.resolvedText2()
+            }
+            val isEmojiBtn = item.action in setOf("VOICE", "SEARCH", "IME_PICKER")
+            textPaint.textSize = (if (isEmojiBtn) 18f else 11.8f) * scaledDensity
+            val ty = item.rect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(item.label, item.rect.centerX(), ty, textPaint)
+        }
+
+        // Draw floating dark tooltip pill at top showing active hovered option
+        if (hovered != null) {
+            textPaint.textSize = 15f * scaledDensity
+            val tw = (textPaint.measureText(hovered.tooltip) + 46f * density).coerceAtLeast(120f * density)
+            val th = 38f * density
+            val left = width / 2f - tw / 2f
+            val top = -2f * density
+            popupRect.set(left, top, left + tw, top + th)
+            keyPaint.color = 0xDD14181C.toInt()
+            canvas.drawRoundRect(popupRect, 18f * density, 18f * density, keyPaint)
+            textPaint.color = 0xFFFFFFFF.toInt()
+            val ty = popupRect.centerY() - (textPaint.descent() + textPaint.ascent()) / 2f
+            canvas.drawText(hovered.tooltip, popupRect.centerX(), ty, textPaint)
         }
     }
 
@@ -773,6 +1068,11 @@ class KeyboardCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (overlayMode != OverlayMode.NONE) {
+                    val idx = event.findPointerIndex(overlayPointerId)
+                    if (idx >= 0) updateOverlayHover(event.getX(idx), event.getY(idx))
+                    return true
+                }
                 if (activeTwoFinger && event.pointerCount >= 2) {
                     invalidate()
                     return true
@@ -802,8 +1102,13 @@ class KeyboardCanvasView @JvmOverloads constructor(
 
                     val key = ps.hitbox?.key ?: continue
 
-                    // Spacebar horizontal slide (Cursor or Language)
+                    // Spacebar swipe-up radial tree overlay & horizontal slide
                     if (key is KeySpec.Special && key.token == "SPACE") {
+                        if (!ps.spaceConsumed && dy < -24f * density && abs(dy) > abs(dx) * 0.85f) {
+                            ps.spaceConsumed = true
+                            openGestureOverlay(OverlayMode.SPACE_TREE, ps.hitbox!!.rect, pid)
+                            return true
+                        }
                         val stepPx = 18f * density
                         if (settings.spaceSlideAction == SpaceSlideAction.CURSOR) {
                             ps.spaceAccumX += stepX
@@ -823,6 +1128,12 @@ class KeyboardCanvasView @JvmOverloads constructor(
                             invalidate()
                         }
                         continue
+                    }
+
+                    // Tool gear swipe-up opens Multiling O 4x5 Tool Overlay
+                    if (key is KeySpec.Special && key.token == "TOOL" && dy < -24f * density && abs(dy) > abs(dx) * 0.8f) {
+                        openGestureOverlay(OverlayMode.TOOL_GRID, ps.hitbox!!.rect, pid)
+                        return true
                     }
 
                     // Backspace swipe to delete word or move cursor
@@ -891,6 +1202,11 @@ class KeyboardCanvasView @JvmOverloads constructor(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                if (overlayMode != OverlayMode.NONE && pointerId == overlayPointerId) {
+                    pointers.remove(pointerId)
+                    finishGestureOverlay()
+                    return true
+                }
                 val ps = pointers.remove(pointerId)
                 if (pointers.isEmpty()) cancelTimers()
 
@@ -929,6 +1245,10 @@ class KeyboardCanvasView @JvmOverloads constructor(
                 activeTwoFinger = false
                 languagePreviewText = null
                 isSlidingModifier = false
+                overlayMode = OverlayMode.NONE
+                overlayPointerId = -1
+                hoveredOverlayIdx = -1
+                overlayItems.clear()
                 invalidate()
                 return true
             }
@@ -964,7 +1284,7 @@ class KeyboardCanvasView @JvmOverloads constructor(
             val chosen = if (hypot(dx, dy) > 18f * density) resolveFourWay(key, dx, dy) else key.center
             if (chosen.startsWith("[") && chosen.endsWith("]")) {
                 listener?.onSpecialKey(chosen.substring(1, chosen.length - 1).uppercase(Locale.ENGLISH))
-            } else if (chosen.isNotEmpty()) {
+            } else if (chosen.isNotEmpty() && chosen != " ") {
                 listener?.onTextOutput(chosen)
             }
             return

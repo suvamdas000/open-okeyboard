@@ -72,6 +72,28 @@ data class ThemePalette(
             "Suggestion Highlight",
         )
 
+        val O_SLATE = ThemePalette(
+            background = 0xF93F444C.toInt(),
+            key1 = 0xFF4B525B.toInt(),
+            text1 = 0xFFFFFFFF.toInt(),
+            key2 = 0xFF3A3F47.toInt(),
+            text2 = 0xFFADC4D3.toInt(),
+            highlight = 0xFF99D6D1.toInt(),
+            key1Shadow = 0x00000000,
+            text1Shadow = 0x02000000,
+            key2Shadow = 0x00000000,
+            text2Shadow = 0x00000000,
+            popup = 0xDD1A1E22.toInt(),
+            popupText = 0xFFFFFFFF.toInt(),
+            suggestionBar = 0x3D000000,
+            suggestionBarText = 0xFFBFBFBC.toInt(),
+            subText1 = 0xAAADC4D3.toInt(),
+            subText2 = 0xAA8A9EA8.toInt(),
+            spaceBar = 0x3F96B7C4.toInt(),
+            spaceBarText = 0xFFADC4D3.toInt(),
+            suggestionHighlight = 0xFF99D6D1.toInt(),
+        )
+
         val O_DARK_TEAL = ThemePalette()
 
         val O_LIGHT = ThemePalette(
@@ -185,6 +207,7 @@ data class ThemePalette(
         )
 
         val PRESETS: List<Pair<String, ThemePalette>> = listOf(
+            "O-Slate (Default)" to O_SLATE,
             "O-Dark Teal" to O_DARK_TEAL,
             "O-Light Clean" to O_LIGHT,
             "AMOLED Black" to AMOLED_BLACK,

@@ -45,6 +45,7 @@ import org.openokeyboard.ui.EmojiPanelView
 import org.openokeyboard.ui.ImeContainerView
 import org.openokeyboard.ui.KeyboardCanvasView
 import org.openokeyboard.ui.MainActivity
+import org.openokeyboard.ui.ThemePickerDialog
 import org.openokeyboard.ui.ToolMenuView
 import org.openokeyboard.ui.TransformPanelView
 import java.text.SimpleDateFormat
@@ -280,14 +281,41 @@ class OpenOKeyboardService : InputMethodService() {
                 settings = store.update { it.copy(splitMode = !it.splitMode) }
                 syncViewState()
             }
+            override fun onToolMenuAction(action: String) = handleToolMenuAction(action)
+            override fun onSwitchLayoutById(layoutId: String) = switchToLayout(layoutId)
         }
 
         view.candidateBar.listener = object : CandidateBarView.Listener {
             override fun onSuggestionClick(word: String) = acceptSuggestion(word)
             override fun onSuggestionLongClick(word: String) = promptUserWordAction(word)
             override fun onCalcClick(suggestion: CalcSuggestion) = acceptCalcSuggestion(suggestion)
-            override fun onToolbarAction(token: String) = handleSpecialKey(token, repeated = false)
+            override fun onToolbarAction(token: String) {
+                when {
+                    token.startsWith("WRAP:") -> {
+                        val pair = token.removePrefix("WRAP:")
+                        if (pair.length >= 2) wrapWithPair(pair.substring(0, 1), pair.substring(1, 2))
+                    }
+                    else -> handleSpecialKey(token, repeated = false)
+                }
+            }
+            override fun onInsertQuickText(text: String) {
+                if (text.startsWith("REPLACE:")) {
+                    val replacement = text.removePrefix("REPLACE:")
+                    val ic = currentInputConnection ?: return
+                    val active = getTokenBeforeCursor(ic)
+                    if (active.isNotEmpty()) {
+                        ic.deleteSurroundingText(active.length, 0)
+                        undoBuffer.record(EditOp.Replace(active, replacement))
+                    }
+                    commitRaw(replacement)
+                    currentComposingWord = ""
+                    updateSuggestions()
+                } else {
+                    commitSmartText(text, recordUndo = true)
+                }
+            }
             override fun onOpenToolMenu() = togglePanel(ImeContainerView.Panel.TOOL_MENU)
+            override fun onExpandCandidates() = openExpandedTransform()
         }
 
         view.emojiPanel.listener = object : EmojiPanelView.Listener {
@@ -327,6 +355,35 @@ class OpenOKeyboardService : InputMethodService() {
 
         view.transformPanel.listener = object : TransformPanelView.Listener {
             override fun onApplyTransform(mode: TextTransformMode) = applyTransformAction(mode)
+            override fun onCommitTransformed(text: String, replaceActiveLength: Int) {
+                val ic = currentInputConnection ?: return
+                val selected = ic.getSelectedText(0)?.toString().orEmpty()
+                if (selected.isNotEmpty()) {
+                    undoBuffer.record(EditOp.Replace(selected, text))
+                    ic.commitText(text, 1)
+                } else if (replaceActiveLength > 0) {
+                    val old = ic.getTextBeforeCursor(replaceActiveLength, 0)?.toString().orEmpty()
+                    undoBuffer.record(EditOp.Replace(old, text))
+                    ic.deleteSurroundingText(replaceActiveLength, 0)
+                    ic.commitText(text, 1)
+                } else {
+                    commitRaw(text)
+                    undoBuffer.record(EditOp.Insert(text))
+                }
+                currentComposingWord = ""
+                container?.showPanel(ImeContainerView.Panel.KEYBOARD)
+                updateSuggestions()
+            }
+            override fun onWrapActive(open: String, close: String) {
+                wrapWithPair(open, close)
+                container?.showPanel(ImeContainerView.Panel.KEYBOARD)
+            }
+            override fun onActionToken(token: String) {
+                handleSpecialKey(token, repeated = false)
+                if (token in setOf("COPY", "CUT", "SEARCH", "CHECK")) {
+                    container?.showPanel(ImeContainerView.Panel.KEYBOARD)
+                }
+            }
             override fun onClose() = view.showPanel(ImeContainerView.Panel.KEYBOARD)
         }
 
@@ -502,6 +559,21 @@ class OpenOKeyboardService : InputMethodService() {
             "SYSRQ" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_SYSRQ)
             "SCRLCK" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_SCROLL_LOCK)
             "NUMLCK" -> sendDownUpKeyEvents(KeyEvent.KEYCODE_NUM_LOCK)
+            "SEARCH" -> {
+                val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
+                if (action == EditorInfo.IME_ACTION_SEARCH) {
+                    ic.performEditorAction(EditorInfo.IME_ACTION_SEARCH)
+                } else {
+                    sendDownUpKeyEvents(KeyEvent.KEYCODE_SEARCH)
+                }
+            }
+            "CHECK" -> {
+                ic.finishComposingText()
+                val action = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION) ?: 0
+                if (action == EditorInfo.IME_ACTION_DONE) ic.performEditorAction(action)
+                updateSuggestions()
+            }
+            "INFO" -> showAboutDialog()
             "PREDICT" -> {
                 settings = store.update { it.copy(predictionEnabled = !it.predictionEnabled) }
                 updateSuggestions()
@@ -521,9 +593,24 @@ class OpenOKeyboardService : InputMethodService() {
 
     private fun handleToolMenuAction(action: String) {
         when (action) {
-            "SETTINGS" -> {
+            "SETTINGS", "FONT" -> {
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
+            "ABOUT" -> showAboutDialog()
+            "AUTOTEXT" -> Toast.makeText(this, "Double-space '${settings.doubleSpaceSubstitution}' • Math & unit calc active", Toast.LENGTH_SHORT).show()
+            "RESTART" -> {
+                currentLayer = LayerId.MAIN
+                shiftLocked = false
+                ctrlActive = false
+                altActive = false
+                editLocked = false
+                liveTransformMode = TextTransformMode.NONE
+                reloadSettingsAndLayout()
+                container?.showPanel(ImeContainerView.Panel.KEYBOARD)
+                syncViewState()
+                updateSuggestions()
+            }
+            "SEARCH" -> handleSpecialKey("SEARCH", false)
             "THEMES" -> showQuickThemeDialog()
             "SIZE" -> handleSpecialKey("SIZE", false)
             "FLOAT" -> handleSpecialKey("FLOAT", false)
@@ -825,12 +912,18 @@ class OpenOKeyboardService : InputMethodService() {
 
         val beforeLine = ic.getTextBeforeCursor(64, 0)?.toString().orEmpty()
 
-        // Inline calculator & unit conversion chip (always helpful when enabled)
-        lastCalcSuggestion = if (settings.inlineCalcEnabled) InlineCalculator.evaluateSuffix(beforeLine) else null
+        // Live inline calculator & unit conversion chip (works both with and without '=')
+        lastCalcSuggestion = if (settings.inlineCalcEnabled) InlineCalculator.evaluateLive(beforeLine) else null
 
         val extraChips = buildList {
             if (isEmailField) addAll(listOf("@gmail.com", "@outlook.com", "@yahoo.com", ".com", ".in"))
             if (isUriField) addAll(listOf("https://", "www.", ".com", ".org", ".in", "/"))
+        }
+
+        val numToken = if (!isPasswordField || settings.predictInPasswords) getNumberBeforeCursor(ic) else ""
+        if (numToken.isNotEmpty()) {
+            bar.showSuggestions(emptyList(), lastCalcSuggestion, extraChips, activeToken = numToken, isNumberToken = true)
+            return
         }
 
         if (!canPredict() || !currentLayout.prediction.type) {
@@ -851,7 +944,7 @@ class OpenOKeyboardService : InputMethodService() {
                 guessMissingLetters = settings.guessMissingLetters,
                 autoCorrect = settings.autoCorrectEnabled,
             )
-            bar.showSuggestions(suggestions, lastCalcSuggestion, extraChips)
+            bar.showSuggestions(suggestions, lastCalcSuggestion, extraChips, activeToken = typed)
         } else {
             val afterSpace = beforeLine.endsWith(" ")
             val prevWord = if (afterSpace && settings.nextWordPrediction) {
@@ -1050,19 +1143,59 @@ class OpenOKeyboardService : InputMethodService() {
     }
 
     private fun showQuickThemeDialog() {
-        val presets = ThemePalette.PRESETS
-        val names = (presets.map { it.first } + "Customize 19 Colors…").toTypedArray()
-        showImeDialog("Keyboard Theme", names) { which ->
-            if (which == presets.size) {
-                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } else {
-                val chosen = presets[which].second
-                settings = store.update { it.copy(palette = chosen) }
+        val token = container?.windowToken ?: window?.window?.attributes?.token ?: return
+        ThemePickerDialog.show(
+            context = this,
+            windowToken = token,
+            presets = ThemePalette.PRESETS,
+            onSelectPreset = { chosenPalette, suggestedStyle ->
+                settings = store.update { it.copy(palette = chosenPalette, style = suggestedStyle) }
                 container?.applyContainerGeometry(settings)
                 syncViewState()
                 updateSuggestions()
+            },
+            onOpenMore = {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+        )
+    }
+
+    private fun showAboutDialog() {
+        showImeDialog(
+            "Open O-Keyboard",
+            arrayOf("v0.3.0 • 100% Offline • Zero INTERNET Permission", "Open Settings & Studio"),
+        ) { which ->
+            if (which == 1) {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }
+    }
+
+    private fun openExpandedTransform() {
+        val view = container ?: return
+        val ic = currentInputConnection
+        val selected = ic?.getSelectedText(0)?.toString().orEmpty()
+        val token = if (selected.isEmpty() && ic != null) getTokenBeforeCursor(ic) else ""
+        val target = selected.ifEmpty { token }
+        val replaceLen = if (selected.isEmpty()) token.length else 0
+        view.transformPanel.applyData(settings, liveTransformMode, target, replaceLen)
+        view.showPanel(ImeContainerView.Panel.TRANSFORM)
+    }
+
+    private fun wrapWithPair(open: String, close: String) {
+        val ic = currentInputConnection ?: return
+        val selected = ic.getSelectedText(0)?.toString().orEmpty()
+        if (selected.isNotEmpty()) {
+            val wrapped = "$open$selected$close"
+            undoBuffer.record(EditOp.Replace(selected, wrapped))
+            ic.commitText(wrapped, 1)
+        } else {
+            val pair = "$open$close"
+            undoBuffer.record(EditOp.Insert(pair))
+            ic.commitText(pair, 1)
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DPAD_LEFT)
+        }
+        updateSuggestions()
     }
 
     private fun showImeDialog(title: String, items: Array<String>, onPick: (Int) -> Unit) {
@@ -1097,7 +1230,14 @@ class OpenOKeyboardService : InputMethodService() {
         when (target) {
             ImeContainerView.Panel.EMOJI -> view.emojiPanel.applyData(settings, store.loadRecentEmojis(), loadCustomEmojis())
             ImeContainerView.Panel.CLIPBOARD -> refreshClipboardPanelIfVisible(force = true)
-            ImeContainerView.Panel.TRANSFORM -> view.transformPanel.applyData(settings, liveTransformMode)
+            ImeContainerView.Panel.TRANSFORM -> {
+                val ic = currentInputConnection
+                val selected = ic?.getSelectedText(0)?.toString().orEmpty()
+                val token = if (selected.isEmpty() && ic != null) getTokenBeforeCursor(ic) else ""
+                val targetTxt = selected.ifEmpty { token }
+                val replaceLen = if (selected.isEmpty()) token.length else 0
+                view.transformPanel.applyData(settings, liveTransformMode, targetTxt, replaceLen)
+            }
             ImeContainerView.Panel.TOOL_MENU -> view.toolMenu.applyData(settings)
             ImeContainerView.Panel.KEYBOARD -> {}
         }
@@ -1134,6 +1274,12 @@ class OpenOKeyboardService : InputMethodService() {
     }
 
     private fun syncViewState() {
+        val altLangs = allEnabledLayouts()
+            .filter { it.id != currentLayout.id && !it.id.startsWith("en_qwerty") && it.id != "en_dev_fn" && it.id != "en_4d_compact" }
+            .take(2)
+            .map { it.id to it.title.substringBefore(" (") }
+            .ifEmpty { listOf("hi_devanagari" to "हिन्दी", "bn_bengali" to "বাংলা") }
+        container?.keyboardView?.setQuickLanguages(altLangs)
         container?.keyboardView?.applyState(
             newSettings = settings,
             newLayout = currentLayout,
@@ -1188,6 +1334,17 @@ class OpenOKeyboardService : InputMethodService() {
     private fun getWordBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
         val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
         return before.takeLastWhile { it.isLetter() || it == '\'' }
+    }
+
+    private fun getNumberBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
+        val before = ic.getTextBeforeCursor(24, 0)?.toString().orEmpty()
+        val tok = before.takeLastWhile { !it.isWhitespace() }
+        return if (tok.isNotEmpty() && tok.all { it.isDigit() || it == '.' || it == ',' }) tok else ""
+    }
+
+    private fun getTokenBeforeCursor(ic: android.view.inputmethod.InputConnection): String {
+        val before = ic.getTextBeforeCursor(32, 0)?.toString().orEmpty()
+        return before.takeLastWhile { it.isLetterOrDigit() || it == '\'' || it == '_' }
     }
 
     private fun commitRaw(text: String) {

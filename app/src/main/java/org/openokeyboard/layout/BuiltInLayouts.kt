@@ -2,6 +2,15 @@ package org.openokeyboard.layout
 
 object BuiltInLayouts {
 
+    private val MULTILING_SUB_HINTS = mapOf(
+        "q" to "~", "w" to "`", "e" to "{", "r" to "}", "t" to "%",
+        "y" to "_", "u" to "-", "i" to "=", "o" to "|", "p" to "+",
+        "a" to "@", "s" to "[", "d" to "]", "f" to "#", "g" to "/",
+        "h" to "\\", "j" to "'", "k" to "\"", "l" to "*",
+        "z" to "…", "x" to "<", "c" to ">", "v" to "!", "b" to ";",
+        "n" to ":", "m" to "?",
+    )
+
     private val QWERTY_SUB_HINTS = mapOf(
         "q" to "1", "w" to "2", "e" to "3", "r" to "4", "t" to "5",
         "y" to "6", "u" to "7", "i" to "8", "o" to "9", "p" to "0",
@@ -57,6 +66,19 @@ object BuiltInLayouts {
                 id = "en_qwerty",
                 title = "English (QWERTY)",
                 lang = "en",
+                hints = MULTILING_SUB_HINTS,
+                rows = listOf(
+                    "[4D:12345][4D: [HOME][COPY][END][PASTE]][4D: [LEFT][UP][RIGHT][DOWN]][4D: [DEL][CUT][FDEL][ALL]][4D:67890]",
+                    "qwertyuiop",
+                    "asdfghjkl",
+                    "[SHIFT]zxcvbnm[DEL]",
+                    "[TOOL][ALTGR:,][SPACE][][][SYM:.][ENTER]",
+                ),
+            ),
+            latinLayout(
+                id = "en_qwerty_4row",
+                title = "English (QWERTY 4-Row)",
+                lang = "en",
                 rows = listOf(
                     "qwertyuiop",
                     "asdfghjkl",
@@ -73,7 +95,7 @@ object BuiltInLayouts {
                     "qwertyuiop",
                     "asdfghjkl",
                     "[SHIFT]zxcvbnm[DEL]",
-                    "[SYM][ALTGR:,][SPACE][][][.][ENTER]",
+                    "[TOOL][ALTGR:,][SPACE][][][SYM:.][ENTER]",
                 ),
             ),
             latinLayout(
