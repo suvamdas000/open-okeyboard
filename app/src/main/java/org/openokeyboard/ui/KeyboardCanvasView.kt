@@ -921,7 +921,11 @@ class KeyboardCanvasView @JvmOverloads constructor(
     }
 
     private fun updateOverlayHover(x: Float, y: Float) {
-        hoveredOverlayIdx = overlayItems.indexOfFirst { it.rect.contains(x, y) }
+        hoveredOverlayIdx = if (overlayOriginRect.contains(x, y)) {
+            -1
+        } else {
+            overlayItems.indexOfFirst { it.rect.contains(x, y) }
+        }
         invalidate()
     }
 
@@ -1141,9 +1145,11 @@ class KeyboardCanvasView @JvmOverloads constructor(
                         continue
                     }
 
-                    // Tool gear swipe-up opens Multiling O 4x5 Tool Overlay
-                    if (key is KeySpec.Special && key.token == "TOOL" && dy < -24f * density && abs(dy) > abs(dx) * 0.8f) {
+                    // Tool gear opens Multiling O 4x5 drag overlay immediately on drag (never sticks on tap)
+                    if (key is KeySpec.Special && key.token == "TOOL" && hypot(dx, dy) > 10f * density) {
+                        ps.longPressTriggered = true
                         openGestureOverlay(OverlayMode.TOOL_GRID, ps.hitbox!!.rect, pid)
+                        updateOverlayHover(x, y)
                         return true
                     }
 
@@ -1290,6 +1296,10 @@ class KeyboardCanvasView @JvmOverloads constructor(
         if (key is KeySpec.Special && key.token == "DEL" && ps.delConsumed) {
             return
         }
+        // Quick-tapping the Tool gear must not switch to a sticky menu; hold or drag to pick an option.
+        if (key is KeySpec.Special && key.token == "TOOL") {
+            return
+        }
 
         if (key is KeySpec.FourWay) {
             val chosen = if (hypot(dx, dy) > 18f * density) resolveFourWay(key, dx, dy) else key.center
@@ -1382,6 +1392,18 @@ class KeyboardCanvasView @JvmOverloads constructor(
     private fun scheduleLongPressAndRepeat(ps: PointerState) {
         cancelTimers()
         val key = ps.hitbox?.key ?: return
+
+        if (key is KeySpec.Special && key.token == "TOOL") {
+            val holdRunnable = Runnable {
+                val active = pointers[ps.id] ?: return@Runnable
+                if (overlayMode != OverlayMode.NONE) return@Runnable
+                active.longPressTriggered = true
+                openGestureOverlay(OverlayMode.TOOL_GRID, active.hitbox?.rect ?: return@Runnable, ps.id)
+            }
+            pendingLongPress = holdRunnable
+            handler.postDelayed(holdRunnable, 120L)
+            return
+        }
 
         if (key is KeySpec.Special && key.token in setOf("DEL", "FDEL", "WDEL", "LEFT", "RIGHT", "UP", "DOWN")) {
             val rep = object : Runnable {
