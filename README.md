@@ -2,11 +2,16 @@
 
 A **clean-room, open-source** Android Input Method Editor inspired by **Multiling O Keyboard + Emoji**, written from scratch in Kotlin with **zero `INTERNET` permission** so everyone can inspect, customize, and contribute.
 
-## Features Implemented (v0.2.0)
+## Why Open O-Keyboard?
+**Multiling O Keyboard + Emoji** (`kl.ime.oh`) was last updated in **February 2025** and is no longer actively maintained. On modern Android versions (Android 14/15+), the original closed-source app has started breaking down—suffering from **keyboard layout/sizing glitches, edge-to-edge inset overlaps, and unpatched bugs** with no source code available for the community to fix.
+
+Open O-Keyboard rebuilds the experience cleanly from scratch in Kotlin so it remains fast, 100% offline, and maintainable for current and future Android releases.
+
+## Features Implemented (v0.3.2-alpha.1)
 
 | Subsystem | Capabilities |
 | :--- | :--- |
-| **Core Keyboard & Styles** | Custom hardware-accelerated `Canvas` IME, **6 visual styles** (Flat, Outlined, Raised 3D, Pill, Minimal, High Contrast), **19-slot ARGB theme engine**, 6 curated presets (O-Dark Teal, O-Light Clean, AMOLED Black, Material Slate, Ocean Blue, Retro Amber), custom wallpaper with dim slider, vector Canvas icons (zero missing glyphs!), smart `Enter` icon (`Search`/`Send`/`Go`/`Next`/`Done`/`Return`), edge-to-edge `WindowInsets` bottom padding. |
+| **Core Keyboard & Styles** | Custom hardware-accelerated `Canvas` IME, **6 visual styles** (Minimal/Borderless default, Flat, Outlined, Raised 3D, Pill, High Contrast), **19-slot ARGB theme engine**, 7 curated presets (**O-Slate default**, O-Dark Teal, O-Light Clean, AMOLED Black, Material Slate, Ocean Blue, Retro Amber), **compact Theme Picker dialog** with live mini-keyboard previews, custom wallpaper with dim slider, vector Canvas icons (zero missing glyphs!), smart `Enter` icon (`Search`/`Send`/`Go`/`Next`/`Done`/`Return`), edge-to-edge `WindowInsets` bottom padding. |
 | **Size, Float & Split** | Live interactive **Move & Resize overlay** (`⤢ Size|Pos`), **Floating mode** (width 55–100%, offset, bottom margin), **Split keyboard mode** (adjustable center gap), row height, horizontal/vertical key gaps, outer padding, corner radius, font/sub-label sizes, bold, all-caps, long spacebar, shift-at-bottom. |
 | **Gestures & Input** | Multi-touch pointer tracking, **Spacebar slide** (move cursor OR switch language/layout), **Backspace swipe** (delete word / cursor slide) + accelerating repeat, **slidable modifiers** (`Shift`/`Sym`/`AltGr`/`Ctrl`/`Fn`), long-press alternate character popup strip (clamped cleanly to screen width!), long-press to lock modifiers, **4D/8D directional swipe keys** (`[4D:abcdefghi]` incl. embedded tokens like `[COPY]`/`[UP]`), **glide/swipe typing** with live trail, 2-finger swipe shortcuts, key preview popup, configurable haptics (`0–100%`) & click sounds (`0–100%`). |
 | **Tool Grid (`⚙`)** | Iconic **4×5 (20-tile) Tool Menu** inside the keyboard: Settings, Themes, Size\|Pos, Float, Split, Languages, Layouts, Emoji, Clipboard, Text Tricks, Edit Mode, 123 Numpad, Fn/Termux, Predict, AutoCorrect, Swipe, Voice, IME Switcher, Hide, Back. |
